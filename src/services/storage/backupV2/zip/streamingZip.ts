@@ -181,7 +181,7 @@ export async function checkBackupArchiveEnvelope(blob: Blob, limits = DEFAULT_BA
   const metadataCeiling = Math.min(32 * 1024 ** 2, limits.maxManifestBytes * 2);
   if (![count, centralBytes, offset].every(value => Number.isSafeInteger(value) && value >= 0) || count > limits.maxEntries
     || centralBytes > metadataCeiling || offset + centralBytes !== boundary) throw new BackupZipFailure('ZIP_FORMAT');
-  return { entryCount: count, centralBytes, zip64 };
+  return { entryCount: count, centralBytes, centralOffset: offset, zip64 };
 }
 
 export interface BackupZipVerification {

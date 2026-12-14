@@ -8,11 +8,13 @@ import type { CatalogSnapshot } from './types';
 import { ExportFailure, checkCancelled } from './types';
 
 export class BackupCatalogRepository {
-  constructor(private readonly db: IDatabaseService, private readonly selectedUuids?: readonly string[]) {}
+  constructor(private readonly db: IDatabaseService, private readonly selectedUuids?: readonly string[],
+    private readonly observeRevision?: (revision: number | undefined) => void) {}
   async read(signal?: AbortSignal): Promise<CatalogSnapshot> {
     await this.db.initialize(); checkCancelled(signal);
     if (!this.db.readInSnapshot) throw new ExportFailure('CAPABILITY_UNAVAILABLE');
-    return this.db.readInSnapshot(async tx => {
+    return this.db.readInSnapshot(async (tx, revision) => {
+      this.observeRevision?.(revision);
       const repository = new BookRepository(tx);
       const books = this.selectedUuids ? (await Promise.all(this.selectedUuids.map(uuid => repository.getByUuid(uuid)))).filter((book): book is NonNullable<typeof book> => !!book)
         : await repository.getAll();
@@ -29,4 +31,13 @@ export class BackupCatalogRepository {
       return structuredClone({ books, attachments, positions, sessions, progress });
     });
   }
+}
+
+/** Reuse the same repository walk inside a caller-owned short transaction. */
+export function readCatalogInTransaction(tx: IDatabaseService, signal?: AbortSignal) {
+  const readOnly: IDatabaseService = { ...tx, initialize: async () => {},
+    query: tx.query.bind(tx), execute: async () => { throw new Error('Read only'); },
+    runInTransaction: tx.runInTransaction.bind(tx), close: async () => {},
+    readInSnapshot: async fn => fn(tx) };
+  return new BackupCatalogRepository(readOnly).read(signal);
 }

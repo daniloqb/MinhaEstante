@@ -272,6 +272,44 @@ export class WebOpfsStorageProvider implements IDigitalStorageProvider, IDigital
       catch (error) { r.state = 'RECOVERY_REQUIRED'; r.errorCode = errorCode(error); await this.save(r); throw new DigitalStorageException('RECOVERY_REQUIRED'); }
     })));
   }
+  /** Stream ingress reuses this provider's journal, ownership, promotion and readback. No domain link is created. */
+  importStream(request:{operationId:string;filename:string;type:'ebook'|'audiobook';format:AttachmentFormat;expected:FileIntegrity;
+    open:()=>Promise<ReadableStream<Uint8Array>>},context?:ImportOperationContext):Promise<StorageResult<StoredDigitalFile>> {
+    if (!import.meta.env.DEV && !__ATTACHMENTS_DEV_BUILD__) return Promise.resolve(storageFailure('UNSUPPORTED_OPERATION'));
+    return this.result(()=>this.lock('opfs-content',()=>this.lock(`opfs-operation:${safeId(request.operationId)}`,async()=>{
+      requireStorage(isValidAttachmentTypeAndFormat(request.type,request.format)&&this.files.writeStream,'UNSUPPORTED_OPERATION');
+      const expected=normalizeIntegrity(request.expected);
+      requireStorage(expected.sizeBytes<=134218405,'INVALID_FILE');
+      let r=await this.records.get<RecordV1>(prefix+request.operationId);
+      if(r) {
+        r=await this.record(request.operationId);
+        requireStorage(r.type===request.type&&r.format===request.format&&r.expected?.sizeBytes===expected.sizeBytes
+          &&r.expected.checksum.value===expected.checksum.value,'OPERATION_CONFLICT');
+        requireStorage(r.stored,'RECOVERY_REQUIRED');await this.verifyRecord(r,'committed',context?.signal);return r.stored;
+      }
+      r={version:1,token:crypto.randomUUID(),operationId:safeId(request.operationId),type:request.type,format:request.format,
+        filename:request.filename,mimeType:mime(request.format),state:'PREPARING',bytesProcessed:0,expected,createdAt:Date.now(),updatedAt:Date.now()};
+      await this.save(r);await this.point('intent',r);await this.layout();
+      try {
+        for(const area of ['staging','committed'] as const) {
+          try {await this.files.read(area,r.token);throw new DigitalStorageException('OPERATION_CONFLICT');}
+          catch(error){if(errorCode(error)!=='FILE_NOT_FOUND')throw error;}
+        }
+        const estimate=await this.storage?.estimate?.();
+        if(estimate?.quota!==undefined&&estimate.usage!==undefined)requireStorage(estimate.quota-estimate.usage>=expected.sizeBytes*2,'INSUFFICIENT_SPACE');
+        const hash=new IncrementalSha256();let bytes=0;
+        const source=(await request.open()).pipeThrough(new TransformStream<Uint8Array,Uint8Array>({transform(chunk,controller){
+          bytes+=chunk.length;requireStorage(bytes<=expected.sizeBytes,'INTEGRITY_MISMATCH');hash.update(chunk);controller.enqueue(chunk);
+        }}));
+        r.state='COPYING';await this.save(r);
+        await this.files.writeStream!('staging',r.token,source,expected.sizeBytes,context?.signal,async n=>{
+          this.report(r!,context,'copying',n);await this.point('writing',r!);
+        });
+        requireStorage(bytes===expected.sizeBytes&&hash.hex()===expected.checksum.value,'INTEGRITY_MISMATCH');
+        await this.point('staged',r);return await this.promote(r,context);
+      } catch(error) {r.errorCode=errorCode(error);r.state='RECOVERY_REQUIRED';await this.save(r);throw error;}
+    })));
+  }
   listOperations() { return this.result(async () => (await this.all()).map(normalizeOperation)); }
   getOperation(id: string) { return this.result(async () => {
     const r = await this.record(id);

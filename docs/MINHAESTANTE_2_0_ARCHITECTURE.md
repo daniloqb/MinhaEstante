@@ -2,8 +2,8 @@
 
 **Documento Técnico da Fase 1 — Modelos, Esquema SQLite e Contratos Arquiteturais**
 
-Atualizado até a **Fase 4.2A: prova técnica isolada de streaming ZIP**.
-Os adendos 29–32 descrevem a evolução e sua validação; as seções anteriores são históricas.
+Atualizado até a **Fase 4.3A: inspeção e planejamento de restauração somente leitura**.
+Os adendos 29–34 descrevem a evolução e sua validação; as seções anteriores são históricas.
 A seção 28 e o relatório 2.4 descrevem a composição vigente, os testes reais e as
 pendências. As seções anteriores preservam o contexto histórico; afirmações de
 funcionalidade futura referem-se à fase então entregue.
@@ -1380,3 +1380,63 @@ Somente destinos da matriz comprovada; Firefox externo e Web móvel desabilitado
 Limites DEV: Web 129 MiB e Android 101 MiB totais; não são os 16/256 GiB contratuais.
 821 Vitest e 58 JVM completos, leituras cruzadas reais, TypeScript/builds e testes
 SAF/SQLite no aparelho. Não há restauração de mídia; publicação continua bloqueada.
+
+## 34. Fase 4.3A — inspeção e plano sem execução (30/10/2026)
+
+[Arquitetura, limites, matriz e evidências](MINHAESTANTE_4_3A_RESTORE_PLANNING.md).
+`backupV2/restore` reutiliza validadores 4.1, codec 4.2A/4.2B, SHA incremental e
+snapshot dos cinco repositórios. Há contratos/validação bibliográfica, leitor em
+Worker, bridge debug de seleção/leitura, inspeção nativa ZipFile/cache e planejamento
+puro de conflitos/recursos. Nenhum método executa importação, merge ou substituição.
+
+`readInSnapshot` informa opcionalmente a revisão persistida Web no mesmo snapshot;
+Android preserva mutex/contexto isolado existente. `readInitializedSnapshot` no facade
+recusa inicializar/migrar a biblioteca como efeito colateral de inspeção. Não há SQL
+de domínio, esquema, migração, journal de importação ou recuperação nova.
+
+O plano guarda digests/revisão, identidades lógicas, contagens, intenções/dependências,
+conflitos/bloqueios e estimativas; não carrega URIs, binários, handles ou tokens locais.
+Revalidar exige reler ZIP/catálogo/capacidades; uma mudança relevante torna-o obsoleto.
+Todos os planos têm executable:false e readyToCommit:false. Merge e replace-explicit
+ficam bloqueados; futura elegibilidade é restrita à biblioteca vazia íntegra e com
+recursos conhecidos. Espaço externo SAF desconhecido permanece bloqueio explícito.
+
+O diagnóstico está em entrada/build optativos, sem importação pública; companion
+somente debug + ID DEV. Temporários privados identificados/limitados são separados
+de anexos e retidos conservadoramente, sem exclusão de origem ou biblioteca.
+4.3B precisa de executor recuperável, staging verificado, recibos/checkpoints e
+commit curto de domínio; esta fase não o implementa nem corrige o restore legado.
+
+Continuidade em 01/11/2026: revalidação termina com novo snapshot de conteúdo/revisão,
+detectando edições durante consulta de capacidades/digests. Cancelamento também domina
+erros terminais do Worker. Foram executados 976 Vitest, 83 JVM sem skips, TypeScript,
+builds público/DEV e compilação nativa DEV; não houve APK/AAB, instalação ou `cap sync`.
+Chrome/Firefox headless e PWA instalada passaram 31/31 cada, com snapshots Web preservados;
+ZIPs novos cruzaram os motores Web/Kotlin e a exportação 4.2B. ADB sem dispositivo:
+nenhuma nova prova SQLite/SAF física ou Web/PWA Android. Relatório 4.3A, seção 19,
+separa essas evidências dos registros históricos e mantém os bloqueios para 4.3B.
+
+## 35. Fase 4.3B — execução e recovery em ambiente DEV isolado (01/11/2026)
+
+[Arquitetura, matriz e pendências](MINHAESTANTE_4_3B_RESTORE_EXECUTION.md).
+`restore/execution` acrescenta autorização de sessão não serializável, journal próprio,
+staging OPFS via provedor existente e commit curto. O plano 4.3A continua descritivo;
+execute exige análise integral atual, ausência de conflitos e contagens globais vazias.
+
+Web confirma domínio e recibo em um único CAS IndexedDB, com campo opcional preservado
+nos snapshots. O recibo contém digests de origem/plano/domínio/staging e mapa de IDs.
+SQL confirma registros e recibo na mesma transação, mas exige uma tabela de recibos
+criada explicitamente apenas na fixture de teste. Não há migração automática Android.
+Importações nos cinco repositórios exigem contexto ativo e preservam datas sem rede.
+
+Recovery nunca repete importação/INSERTs: com recibo, verifica e reconcilia; sem recibo,
+retém staging; ambiguidade ou alteração do catálogo gera NEEDS_REVIEW. Cancelamento
+antes de escrita de domínio aborta; dentro do commit mantém a fronteira íntegra.
+Web Locks e revisão CAS protegem concorrência, testada entre Workers reais.
+
+Resultado: 1.019 Vitest, 90 JVM, TypeScript, builds e compilação DEV aprovados;
+Chrome/Firefox/PWA instalada 34/34 cada. Não há Worker/executor no build público.
+Android permanece sem composição executora física: cache/ZipFile alimentam o motor
+digital em testes JVM, mas faltam ambiente nativo isolado, recibo SQL e ligação de
+journal/bridge/capas, além de provas SAF. UNKNOWN_SPACE permanece bloqueado.
+Não houve APK/AAB, cap sync, instalação, limpeza de dados, commit/push ou release.

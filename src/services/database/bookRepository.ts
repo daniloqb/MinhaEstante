@@ -2,6 +2,7 @@ import { Book, ReadingStatus, BookFormat, BookOrigin, getBookFormats, isBookOwne
 import { IBookRepository, IDatabaseService, DbBookRow } from './types';
 import { DatabaseService } from './databaseService';
 import { CoverStorageService } from '../storage/coverStorageService';
+import { RestoreImportContext } from './restoreImportContext';
 
 export class BookRepository implements IBookRepository {
   private db: IDatabaseService;
@@ -87,8 +88,8 @@ export class BookRepository implements IBookRepository {
       anoLeitura: row.ano_leitura != null ? Number(row.ano_leitura) : null,
       nota: row.nota != null ? Number(row.nota) : null,
       observacoes: row.observacoes || null,
-      dataCadastro: Number(row.data_cadastro) || Date.now(),
-      dataAtualizacao: Number(row.data_atualizacao) || Date.now(),
+      dataCadastro: row.data_cadastro == null ? Date.now() : Number(row.data_cadastro),
+      dataAtualizacao: row.data_atualizacao == null ? Date.now() : Number(row.data_atualizacao),
       uuid: row.uuid || undefined,
     };
   }
@@ -205,6 +206,24 @@ export class BookRepository implements IBookRepository {
       dataCadastro: bookToSave.dataCadastro || now,
       dataAtualizacao: now,
     };
+  }
+
+  /** No image download, generated source IDs or timestamp updates during restore. */
+  async importRestored(book: Book, scope: RestoreImportContext): Promise<Book> {
+    RestoreImportContext.assert(scope,this.db);
+    if (!book.uuid || await this.getByUuid(book.uuid)) throw new Error('Restore book identity conflict');
+    const params = this.bookToInsertParams({ ...book, id: undefined }, book.dataAtualizacao);
+    params[24] = book.dataCadastro; params[25] = book.dataAtualizacao;
+    await this.db.execute(`INSERT INTO books (
+      id, origem, id_externo, titulo, subtitulo, autores_json, editora,
+      ano_publicacao, paginas, isbn10, isbn13, generos_json, descricao,
+      capa_url, capa_local_path, formato, formatos_json, tenho_fisico, status_leitura,
+      emprestimo_json, mes_leitura, ano_leitura, nota, observacoes,
+      data_cadastro, data_atualizacao, uuid
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`, params);
+    const saved = await this.getByUuid(book.uuid);
+    if (!saved) throw new Error('Restore book missing after insert');
+    return saved;
   }
 
   async update(book: Book): Promise<Book> {

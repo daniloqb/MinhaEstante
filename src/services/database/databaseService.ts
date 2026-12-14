@@ -141,6 +141,8 @@ export interface WebDatabaseSnapshot {
   books: [number, any][]; attachments: [string, any][]; positions: [string, any][];
   sessions: [string, any][]; progress: [string, any][]; migrations: [number, number][];
   autoIncrementId: number;
+  /** Optional private DEV restore receipts, committed in the same persisted domain revision. */
+  restoreReceipts?: Record<string, unknown>;
 }
 
 export class WebInMemoryDatabaseAdapter implements IDatabaseService {
@@ -153,6 +155,12 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
 
   private autoIncrementId = 1;
   private isReady = false;
+  private restoreReceipts: Record<string, unknown> = {};
+  getRestoreReceipt(id: string): unknown { return structuredClone(this.restoreReceipts[id]); }
+  setRestoreReceipt(id: string, receipt: unknown) {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id) || Object.hasOwn(this.restoreReceipts,id)) throw new Error('Restore receipt conflict');
+    this.restoreReceipts[id] = structuredClone(receipt);
+  }
 
   async initialize(): Promise<void> {
     if (this.isReady) return;
@@ -163,7 +171,8 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
 
   exportSnapshot(): WebDatabaseSnapshot {
     return structuredClone({ version: 1, books: [...this.books], attachments: [...this.attachments], positions: [...this.positions],
-      sessions: [...this.sessions], progress: [...this.progress], migrations: [...this.migrations], autoIncrementId: this.autoIncrementId });
+      sessions: [...this.sessions], progress: [...this.progress], migrations: [...this.migrations], autoIncrementId: this.autoIncrementId,
+      ...(Object.keys(this.restoreReceipts).length ? { restoreReceipts: this.restoreReceipts } : {}) });
   }
   restoreSnapshot(snapshot: WebDatabaseSnapshot): void {
     if (!snapshot || snapshot.version !== 1 || !Number.isSafeInteger(snapshot.autoIncrementId) || snapshot.autoIncrementId < 1
@@ -190,6 +199,9 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
     this.books = new Map(copy.books); this.attachments = new Map(copy.attachments); this.positions = new Map(copy.positions);
     this.sessions = new Map(copy.sessions); this.progress = new Map(copy.progress); this.migrations = new Map(copy.migrations);
     this.autoIncrementId = copy.autoIncrementId;
+    if (copy.restoreReceipts !== undefined && (!copy.restoreReceipts || typeof copy.restoreReceipts !== 'object'
+      || Array.isArray(copy.restoreReceipts))) throw new DigitalStorageException('RECOVERY_REQUIRED');
+    this.restoreReceipts = copy.restoreReceipts ?? {};
   }
 
   getAppliedMigrationVersions(): number[] {
@@ -326,8 +338,8 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
         storage_provider: String(params[7]),
         storage_reference: String(params[8]),
         checksum: params[9] ? String(params[9]) : null,
-        created_at: Number(params[10]) || Date.now(),
-        updated_at: Number(params[11]) || Date.now(),
+        created_at: params[10] == null ? Date.now() : Number(params[10]),
+        updated_at: params[11] == null ? Date.now() : Number(params[11]),
       };
 
       // Integridade referencial: o livro deve existir
@@ -400,7 +412,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
         attachment_id: String(params[1]),
         location_type: String(params[2]),
         location: String(params[3]),
-        updated_at: Number(params[4]) || Date.now(),
+        updated_at: params[4] == null ? Date.now() : Number(params[4]),
       };
 
       // Integridade referencial: anexo deve existir
@@ -466,7 +478,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
         started_at: Number(params[3]),
         completed_at: params[4] != null ? Number(params[4]) : null,
         abandoned_at: params[5] != null ? Number(params[5]) : null,
-        updated_at: Number(params[6]) || Date.now(),
+        updated_at: params[6] == null ? Date.now() : Number(params[6]),
       };
 
       // Integridade referencial
@@ -553,7 +565,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
         current_value: Number(params[3]),
         total_value: params[4] != null ? Number(params[4]) : null,
         source: String(params[5]),
-        updated_at: Number(params[6]) || Date.now(),
+        updated_at: params[6] == null ? Date.now() : Number(params[6]),
       };
 
       // Integridade referencial
@@ -1158,11 +1170,19 @@ export class DatabaseService implements IDatabaseService {
     return this.adapter.runInTransaction(fn);
   }
 
-  public async readInSnapshot<T>(fn: (tx: IDatabaseService) => Promise<T>): Promise<T> {
+  public async readInSnapshot<T>(fn: (tx: IDatabaseService, domainRevision?: number) => Promise<T>): Promise<T> {
     await this.initialize();
     if (this.adapter.readInSnapshot) return this.adapter.readInSnapshot(fn);
     const run = this.adapter.runIsolatedInTransaction ?? this.adapter.runInTransaction;
     return run.call(this.adapter, (tx) => fn(tx ?? this.adapter)) as Promise<T>;
+  }
+
+  /** Inspection must not initialize/migrate a library as a side effect. Host startup owns initialization. */
+  public async readInitializedSnapshot<T>(fn: (tx: IDatabaseService, domainRevision?: number) => Promise<T>): Promise<T> {
+    if (!this.initPromise) throw new Error('Snapshot requires an initialized library');
+    await this.initPromise;
+    if (!this.adapter.readInSnapshot) throw new Error('Read snapshot unavailable');
+    return this.adapter.readInSnapshot(fn);
   }
 
   public async runIsolatedInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> {

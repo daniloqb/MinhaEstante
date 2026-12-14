@@ -401,3 +401,30 @@ desktop comprovados. O ciclo externo completo continua bloqueado no Chrome Andro
 por readback inconsistente e no Firefox por falta de entrega externa implementada.
 Esses bloqueios não devem ser disfarçados com download Blob integral ou restauração
 automática de um ZIP que não teve sua integridade confirmada.
+
+## 14. Consumidor de inspeção 4.3A (30/10/2026)
+
+O novo [planejador DEV](MINHAESTANTE_4_3A_RESTORE_PLANNING.md) reinspeciona os
+15 ZIPs sintéticos desta fase com validação bibliográfica, CRC/SHA, referências e
+plano sem mutações. Leitor Web e engine ZipFile foram reutilizados, não substituídos.
+O preflight compartilhado agora informa também o offset central, e o catálogo
+oferece callback opcional da revisão Web capturada no snapshot. Comportamento da
+exportação, seus limites e entrega externa permanecem como registrados acima.
+
+Não há executor v2 nem alteração do importador v1. Sucesso de leitura não resolve
+a inconsistência de readback da exportação Chrome Android ou a entrega Firefox.
+Evidências novas de navegador/aparelho e limites do cache constam no relatório 4.3A;
+não se reapresentam os resultados desta seção como ensaios novos.
+
+Continuidade em 01/11/2026: os 15 artefatos históricos não estavam disponíveis na
+retomada. Foram gerados três ZIPs novos no Chrome com a exportação integrada (e-books,
+áudio e ambos) em OPFS sintético, com verificação e cancelamento preservando o catálogo.
+Eles foram fornecidos à nova inspeção 4.3A; também houve novos artefatos clássicos,
+ZIP64 e Kotlin. Isso comprova a regressão disponível, sem uma nova aprovação de
+entrega externa Chrome Android/Firefox ou SAF físico. Detalhes na seção 19 da 4.3A.
+
+O [executor 4.3B](MINHAESTANTE_4_3B_RESTORE_EXECUTION.md) usa `prepareExport` e o motor
+ZIP existentes para gerar a fixture de três livros, capas e EPUB/PDF/MP3, restaurada
+em namespaces Web sintéticos novos. ZIP Kotlin também foi restaurado na Web; o ZIP
+Web passou pelo staging Kotlin/JVM. São provas de execução/readback e não nova
+homologação de entrega externa ou SAF físico. O exportador/v1 permaneceram preservados.

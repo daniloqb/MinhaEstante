@@ -1,0 +1,118 @@
+import type { IDatabaseService } from '../../../../database/types';
+import { WebPersistentDatabaseAdapter } from '../../../../database/webPersistentDatabaseAdapter';
+import { RestoreImportContext } from '../../../../database/restoreImportContext';
+import { BookRepository } from '../../../../database/bookRepository';
+import { BookAttachmentRepository } from '../../../../database/bookAttachmentRepository';
+import { ReaderPositionRepository } from '../../../../database/readerPositionRepository';
+import { ReadingSessionRepository } from '../../../../database/readingSessionRepository';
+import { ReadingProgressRepository } from '../../../../database/readingProgressRepository';
+import { readCatalogInTransaction } from '../../export/catalog';
+import { restoreCatalogDigest } from '../digest';
+import type { RestoreCatalogSnapshot } from '../catalog';
+import type { BackupV2RestoreInspection } from '../contracts';
+import type { RestoreCommitReceipt, RestoreDomain, RestoreExecutionRecord, RestoreIdentities } from './contracts';
+import { demand } from './contracts';
+import { stagingDigest } from './receiptDigest';
+
+/** Explicit prerequisite for an isolated SQL test database ONLY. Never run as an app migration. */
+export const ISOLATED_RESTORE_MARKER_SCHEMA = `CREATE TABLE restore_commit_receipts (
+  operation_id TEXT PRIMARY KEY NOT NULL, receipt_json TEXT NOT NULL
+);`;
+const tables = ['books','book_attachments','reader_positions','reading_sessions','reading_progress'] as const;
+async function empty(tx: IDatabaseService) {
+  for (const table of tables) {
+    const rows = await tx.query<{count:number}>(`SELECT COUNT(*) as count FROM ${table};`);
+    demand(rows.length===1 && Number(rows[0].count)===0,'TARGET_NOT_EMPTY');
+  }
+}
+async function snapshot(db: IDatabaseService): Promise<RestoreCatalogSnapshot> {
+  const work = async (tx: IDatabaseService, revision?: number) => ({...await readCatalogInTransaction(tx),...(revision===undefined?{}:{domainRevision:revision})});
+  if (db.readInSnapshot) return db.readInSnapshot(work);
+  return db.runInTransaction(async tx => { demand(tx,'TRANSACTION_UNAVAILABLE'); return work(tx); });
+}
+async function write(scope: RestoreImportContext, record: RestoreExecutionRecord, i: BackupV2RestoreInspection,
+  checkpoint?: (point:string)=>Promise<void>): Promise<RestoreCommitReceipt> {
+  const tx=scope.db;
+  await checkpoint?.('commit-start');
+  await empty(tx);
+  demand(await restoreCatalogDigest(await readCatalogInTransaction(tx))===record.targetDigest,'CATALOG_CHANGED');
+  demand(i.validation==='verified' && i.manifest && i.reading && i.source?.sha256===record.source.sha256,'SOURCE_CHANGED');
+  const identities: RestoreIdentities={books:{},attachments:{},positions:{},sessions:{},progress:{}};
+  const allocated=new Set<string>();
+  const localId=()=>{const id=crypto.randomUUID();demand(!allocated.has(id),'IDENTITY_COLLISION');allocated.add(id);return id;};
+  const covers=new Map(record.receipts.filter(r=>r.intent.kind==='cover').map(r=>[r.intent.archivePath,r.coverReference]));
+  const files=new Map(record.receipts.filter(r=>r.intent.kind==='media').map(r=>[r.intent.attachmentId,r]));
+  demand(record.receipts.length===record.files.length && new Set(record.receipts.map(r=>r.intent.childId)).size===record.files.length,'INVALID_RECEIPT');
+  for(const book of i.books) {
+    demand(!book.capaLocalPath || covers.get(book.capaLocalPath),'INVALID_COVER');
+    const saved=await new BookRepository(tx).importRestored({...book,capaLocalPath:book.capaLocalPath?covers.get(book.capaLocalPath)!:null},scope);
+    Object.defineProperty(identities.books,book.uuid!,{value:saved.id,enumerable:true});
+  }
+  await checkpoint?.('commit-books');
+  for(const media of i.manifest.media) if(media.state==='included') {
+    const r=files.get(media.id),s=r?.stored;
+    demand(s && s.integrity.sizeBytes===media.sizeBytes && s.integrity.checksum.value===media.sha256
+      && s.metadata.format===media.format && s.file.kind==='managed','INVALID_RECEIPT');
+    const id=localId();
+    await new BookAttachmentRepository(tx).importRestored({id,bookId:identities.books[media.bookUuid],type:media.type,format:media.format,
+      filename:media.filename,sizeBytes:media.sizeBytes,checksum:media.sha256,mimeType:s.metadata.mimeType,
+      storageProvider:s.file.storageProvider,storageReference:s.file.storageReference,createdAt:media.createdAt,updatedAt:media.updatedAt},scope);
+    Object.defineProperty(identities.attachments,media.id,{value:id,enumerable:true});
+  }
+  for(const row of i.reading.readerPositions) {
+    const id=localId(),attachmentId=identities.attachments[row.attachmentId];demand(attachmentId,'INVALID_REFERENCE');
+    await new ReaderPositionRepository(tx).importRestored({...row,id,attachmentId},scope);
+    Object.defineProperty(identities.positions,row.id,{value:id,enumerable:true});
+  }
+  for(const {bookUuid,...row} of i.reading.sessions) {
+    const id=localId();await new ReadingSessionRepository(tx).importRestored({...row,id,bookId:identities.books[bookUuid]},scope);
+    Object.defineProperty(identities.sessions,row.id,{value:id,enumerable:true});
+  }
+  await checkpoint?.('commit-history');
+  for(const row of i.reading.progress) {
+    const id=localId(),sessionId=identities.sessions[row.sessionId];demand(sessionId,'INVALID_REFERENCE');
+    await new ReadingProgressRepository(tx).importRestored({...row,id,sessionId},scope);
+    Object.defineProperty(identities.progress,row.id,{value:id,enumerable:true});
+  }
+  await checkpoint?.('commit-before-marker');
+  const persisted=await readCatalogInTransaction(tx);
+  demand(persisted.books.length===i.books.length && persisted.attachments.length===i.manifest.media.filter(m=>m.state==='included').length
+    && persisted.positions.length===i.reading.readerPositions.length && persisted.sessions.length===i.reading.sessions.length
+    && persisted.progress.length===i.reading.progress.length,'DOMAIN_INCOMPLETE');
+  return {version:1,operationId:record.operationId,source:record.source,planDigest:record.planDigest,
+    domainDigest:await restoreCatalogDigest(persisted),stagingDigest:await stagingDigest(record),identities};
+}
+
+export class WebRestoreDomain implements RestoreDomain {
+  constructor(private readonly db: WebPersistentDatabaseAdapter) {}
+  async assertAvailable() { /* The optional receipt travels inside the existing atomic snapshot. */ }
+  read() { return snapshot(this.db); }
+  async assertEmpty() { await this.db.readInSnapshot(empty); }
+  marker(id:string) { return this.db.getRestoreReceipt<RestoreCommitReceipt>(id); }
+  commit(r:RestoreExecutionRecord,i:BackupV2RestoreInspection,point?:(p:string)=>Promise<void>) {
+    demand(r.targetRevision!==null,'REVISION_REQUIRED');
+    return this.db.commitRestore(r.operationId,r.targetRevision,tx=>RestoreImportContext.inPrivateSnapshot(tx,scope=>write(scope,r,i,point)));
+  }
+}
+/** No schema creation. Missing receipt support blocks BEFORE staging, especially on existing Android databases. */
+export class SqlRestoreDomain implements RestoreDomain {
+  constructor(private readonly db: IDatabaseService) {}
+  async assertAvailable() {
+    const rows=await this.db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'restore_commit_receipts';");
+    demand(rows.length===1,'ATOMIC_MARKER_UNAVAILABLE');
+    await this.db.query('SELECT operation_id, receipt_json FROM restore_commit_receipts LIMIT 0;');
+  }
+  read() { return snapshot(this.db); }
+  async assertEmpty() { await this.db.runInTransaction(async tx=>{demand(tx,'TRANSACTION_UNAVAILABLE');await empty(tx);}); }
+  async marker(id:string) {
+    const rows=await this.db.query<{receipt_json:string}>('SELECT receipt_json FROM restore_commit_receipts WHERE operation_id = ?;',[id]);
+    return rows[0]?JSON.parse(rows[0].receipt_json) as RestoreCommitReceipt:undefined;
+  }
+  commit(r:RestoreExecutionRecord,i:BackupV2RestoreInspection,point?:(p:string)=>Promise<void>) {
+    return RestoreImportContext.run(this.db,async scope=>{
+      const receipt=await write(scope,r,i,point);
+      await scope.db.execute('INSERT INTO restore_commit_receipts (operation_id, receipt_json) VALUES (?, ?);',[r.operationId,JSON.stringify(receipt)]);
+      return receipt;
+    });
+  }
+}

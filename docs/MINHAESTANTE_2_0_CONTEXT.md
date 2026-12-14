@@ -567,3 +567,71 @@ O registro acima é histórico. Estado atual e matriz de destinos:
   público. DEV atualizado sem mudar 31/2.0-31/certificado; instalação principal intacta.
 
 Restauração v2 continua reservada à 4.3. Publicação bloqueada; sem release/commit/push.
+
+## Fase 4.3A — inspeção e planejamento de restauração (30/10/2026)
+
+Estado/capacidades/provas atuais:
+[MINHAESTANTE_4_3A_RESTORE_PLANNING.md](MINHAESTANTE_4_3A_RESTORE_PLANNING.md).
+Existe planejador DEV somente leitura; **execução/restauração v2 ainda não existe**.
+V1 identificado e separado, manifesto/inventário/bytes/domínio validados, mídia
+omitida distinta de corrupção, ReaderPosition dependente de mídia verificada e
+sessões/progresso independentes. ISBN/título não fundem livros.
+
+Web usa zip.js existente em Worker; Android debug usa ContentResolver, cache próprio
+limitado e ZipFile, não ZipInputStream para o backup. Snapshot/repositórios existentes
+foram reutilizados, capturando revisão IndexedDB e digest do catálogo. A inspeção
+não inicializa/migra uma biblioteca fechada pela porta normal de runtime; startup
+continua responsável pela inicialização normal anterior à análise.
+
+Plano congelado/serializável com origem/destino/digest, conflitos, operações lógicas,
+recursos/bloqueios e detecção de obsolescência. executable/readyToCommit sempre false.
+Elegibilidade futura exige biblioteca vazia, verificação integral e orçamento conhecido;
+merge/substituição seguem bloqueados, inclusive quando os dados parecem iguais.
+SAF externo sem espaço comprovável permanece UNKNOWN_SPACE, sem inventar capacidade.
+
+Sem SQL de domínio, esquema/migração nova, importação física, merge, exclusão ou
+mudança da restauração legada. A próxima 4.3B deve implementar staging/verificação,
+journal/checkpoints duráveis, mapas de identidades, commit curto/revalidação e
+recuperação idempotente, começando exclusivamente por biblioteca vazia validada.
+Publicação/histórico privado continuam separados; sem commit/push/release.
+
+### Retomada 4.3A — 01/11/2026
+
+Árvore local existente preservada. Revalidação ganhou snapshot final de conteúdo/revisão;
+cancelamento prevalece sobre erros do Worker no encerramento. Validação desta retomada:
+**976 Vitest/43 arquivos**, **83 JVM sem falhas/skips**, TypeScript, builds público/DEV
+e compilação Java/Kotlin DEV aprovados, sem APK/AAB ou `cap sync`. Chrome e Firefox
+headless: 31/31 cada; PWA instalada: 31/31, reabertura/offline com snapshot preservado.
+Oito ZIPs sintéticos novos verificados na Web, incluindo saídas Kotlin e exportador
+4.2B; interoperabilidade e 12 ZIPs da regressão 4.2A também exercitados.
+ADB sem aparelho conectado: SQLite/SAF físico e Chrome/PWA Android continuam pendentes
+nesta retomada, assim como Safari. Referências históricas não contam como nova execução.
+Limites, matriz de conflitos, evidências e pendências na seção 19 do relatório 4.3A.
+Não há executor; orçamento externo SAF desconhecido segue bloqueando elegibilidade.
+
+## Fase 4.3B — executor DEV isolado (01/11/2026)
+
+O registro 4.3A acima permanece histórico. O [relatório 4.3B](MINHAESTANTE_4_3B_RESTORE_EXECUTION.md)
+documenta executor real Web restrito a namespaces sintéticos vazios, autorização
+de sessão, staging incremental, readback e commit IndexedDB/CAS único com recibo
+atômico. O journal coordenador é separado dos journals de mídia; recovery consulta
+o recibo, verifica domínio/arquivos e reconcilia sem repetir INSERTs. Planos 4.3A
+mantêm executable/readyToCommit false; JSON não concede autorização de execução.
+
+UUIDs, posse/modalidades/status e datas são preservados; IDs locais são remapeados.
+Repositórios têm APIs de importação controladas por contexto transacional e gate DEV.
+Não há download remoto de capas, limpeza física automática, merge ou replace.
+Capas OPFS são resolvidas no harness; integração visual definitiva continua pendente.
+
+Baseline executado: 976 Vitest e 83 JVM. Resultado: **1.019 Vitest/44 arquivos**,
+**90 JVM sem falhas/skips**, TypeScript, builds público/DEV e compilação Java/Kotlin
+DEV aprovados. Chrome, Firefox e PWA instalada: 34/34 verificações cada, incluindo
+reabertura/offline, ZIP Kotlin recebido e concorrência entre Workers reais.
+SQLite desktop real confirmou commit/rollback e recibo em banco sintético isolado.
+
+Android não tem executor integrado/homologado: sete novos testes JVM exercitam
+streams ZIP no motor nativo com backend filesystem simulado. ADB sem dispositivo;
+recibo SQL, journal/bridge/capas e destino nativo isolado ainda precisam de composição
+e testes físicos. O banco existente não foi migrado. UNKNOWN_SPACE SAF segue bloqueado,
+sem exceção física. Sem APK/AAB, instalação, cap sync, alteração da biblioteca pessoal,
+commit, push ou release. Prontidão 4.3C restrita ao caminho DEV Web comprovado.

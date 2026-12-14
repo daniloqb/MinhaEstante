@@ -645,3 +645,38 @@ Leitura posicionável usa ZipFile/cache privado no Android; ZipInputStream não 
 universal. Limites DEV comprovados são menores que os tetos propostos nesta fase.
 Restauração, conflitos e associação a partir de backup continuam sem implementação;
 a futura 4.3 não deve confundir estes contratos com um restaurador pronto.
+
+## 23. Planejador implementado na Fase 4.3A (30/10/2026)
+
+O estado atual de inspeção/política está em
+[MINHAESTANTE_4_3A_RESTORE_PLANNING.md](MINHAESTANTE_4_3A_RESTORE_PLANNING.md).
+O registro acima permanece histórico: existe agora leitura v2 integral e geração
+de plano, **não um restaurador**. Contratos/validadores 4.1 foram reutilizados,
+com bibliografia estrita, JSON sem chaves duplicadas, inspeção de nomes/atributos
+centrais brutos, CRC/SHA/tamanho, Worker Web e ZipFile nativo com cache limitado.
+
+O plano descreve livros/capas/mídias/histórico, conflitos e dependências; nunca
+contém tokens locais ou efeitos de execução. Todos mantêm readyToCommit:false.
+Somente biblioteca vazia, verificação integral e capacidades/espaço suficientes
+podem receber elegibilidade **para um executor futuro**. Merge e replace-explicit
+estão sempre bloqueados; ISBN/título/autor não autorizam fusão.
+
+Snapshot captura digest e revisão persistida Web na mesma leitura, sem commit/CAS;
+a fonte e o destino são revalidados, sem transação longa. Espaço desconhecido é
+bloqueio de prontidão nesta política inicial conservadora, especialmente SAF externo.
+Isso atualiza a proposta permissiva de estimativa da seção 14; não altera contratos
+de exportação. Resolver quota/reserva/recuperação e importação controlada de histórico
+é trabalho da 4.3B, antes de executar qualquer intenção de arquivo ou domínio.
+
+Em 01/11/2026, a retomada 4.3A comprovou novamente os contratos com 976 Vitest,
+83 JVM sem skips e oito ZIPs sintéticos novos verificados pelo leitor Web, incluindo
+saídas Kotlin e exportação integrada. A revalidação inclui snapshot final adicional
+de conteúdo/revisão. Build público continua sem o diagnóstico de restauração; nenhum
+executor foi adicionado. Evidências atuais e plataformas pendentes estão na seção 19
+do relatório 4.3A, separadas das referências históricas.
+
+Na [4.3B](MINHAESTANTE_4_3B_RESTORE_EXECUTION.md), esses contratos passaram a alimentar
+um executor DEV Web em biblioteca sintética vazia, sem transformar plano JSON em
+autorização. UUIDs/histórico são remapeados e confirmados com recibo atômico; mídia
+é verificada no destino antes dos vínculos. Merge/replace continuam bloqueados.
+Não houve afrouxamento de validação, migração Android ou restauração pública.

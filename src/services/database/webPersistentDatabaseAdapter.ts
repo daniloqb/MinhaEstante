@@ -21,10 +21,10 @@ export class WebPersistentDatabaseAdapter implements IDatabaseService {
     return { rows, revision: record?.revision ?? 0 };
   }
   async query<T>(sql: string, params?: any[]): Promise<T[]> { return (await this.load()).rows.query(sql, params); }
-  async readInSnapshot<T>(fn: (tx: IDatabaseService) => Promise<T>): Promise<T> {
+  async readInSnapshot<T>(fn: (tx: IDatabaseService, domainRevision?: number) => Promise<T>): Promise<T> {
     // A single persisted revision; unlike a write transaction, this never commits/CASes domain.
-    const { rows } = await this.load();
-    return fn(rows);
+    const { rows, revision } = await this.load();
+    return fn(rows, revision);
   }
   execute(sql: string, params?: any[]): Promise<any> { return this.runIsolatedInTransaction((tx) => tx!.execute(sql, params)); }
   runInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> { return this.runIsolatedInTransaction(fn); }
@@ -38,6 +38,21 @@ export class WebPersistentDatabaseAdapter implements IDatabaseService {
     });
   }
   async close(): Promise<void> { /* connections are closed after every IndexedDB transaction; never clear data */ }
+  async getRestoreReceipt<T>(id: string): Promise<T | undefined> {
+    return (await this.load()).rows.getRestoreReceipt(id) as T | undefined;
+  }
+  /** Opt-in caller only. Receipt and every domain row cross ONE IndexedDB CAS/transaction boundary. */
+  commitRestore<T>(id: string, expectedRevision: number, work: (tx: IDatabaseService) => Promise<T>): Promise<T> {
+    if (!import.meta.env.DEV && !__ATTACHMENTS_DEV_BUILD__) throw new Error('DEV restore only');
+    return this.lock('domain', async () => {
+      const { rows, revision } = await this.load();
+      if (revision !== expectedRevision || rows.getRestoreReceipt(id)) throw new DigitalStorageException('OPERATION_CONFLICT');
+      const receipt = await work(rows);
+      rows.setRestoreReceipt(id, receipt);
+      await this.records.compareAndSet('domain', revision, rows.exportSnapshot());
+      return receipt;
+    });
+  }
 }
 
 /** Empty persisted catalogs are deliberate state too; legacy fallback is only for first migration. */

@@ -6,6 +6,7 @@ import {
 } from '../../types/digitalMedia';
 import { IReaderPositionRepository, IDatabaseService, DbReaderPositionRow, DbBookAttachmentRow } from './types';
 import { DatabaseService } from './databaseService';
+import { RestoreImportContext } from './restoreImportContext';
 
 export class ReaderPositionRepository implements IReaderPositionRepository {
   private db: IDatabaseService;
@@ -102,6 +103,14 @@ export class ReaderPositionRepository implements IReaderPositionRepository {
         updatedAt: now,
       };
     }
+  }
+
+  async importRestored(row: ReaderPosition, scope: RestoreImportContext): Promise<ReaderPosition> {
+    RestoreImportContext.assert(scope,this.db);
+    if (await this.getByAttachmentId(row.attachmentId)) throw new Error('Restore position conflict');
+    await this.savePosition(row);
+    await this.db.execute('UPDATE reader_positions SET updated_at = ? WHERE id = ?;', [row.updatedAt,row.id]);
+    return row;
   }
 
   async getByAttachmentId(attachmentId: string): Promise<ReaderPosition | null> {

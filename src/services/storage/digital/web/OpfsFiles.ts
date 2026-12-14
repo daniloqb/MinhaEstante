@@ -7,6 +7,8 @@ export interface OpfsFiles {
   read(area: 'staging' | 'committed', token: string): Promise<Blob>;
   write(area: 'staging' | 'committed', token: string, source: Blob, signal?: AbortSignal,
     progress?: (bytes: number) => Promise<void>): Promise<void>;
+  writeStream?(area: 'staging' | 'committed', token: string, source: ReadableStream<Uint8Array>, maxBytes: number,
+    signal?: AbortSignal, progress?: (bytes: number) => Promise<void>): Promise<void>;
 }
 export const CHUNK_SIZE = 256 * 1024;
 export function safeId(id: string): string {
@@ -79,5 +81,28 @@ export class BrowserOpfsFiles implements OpfsFiles {
       if (signal?.aborted) throw new DigitalStorageException('OPERATION_CANCELLED');
       await output.close();
     } catch (error) { await output.abort().catch(() => undefined); throw error; }
+  }
+  async writeStream(area:'staging'|'committed',token:string,source:ReadableStream<Uint8Array>,maxBytes:number,
+    signal?:AbortSignal,progress?:(bytes:number)=>Promise<void>) {
+    const reader=source.getReader();let output:FileSystemWritableFileStream|undefined,size=0;
+    const stop=()=>{void reader.cancel().catch(()=>undefined);};signal?.addEventListener('abort',stop,{once:true});
+    try {
+      requireStorage(Number.isSafeInteger(maxBytes)&&maxBytes>0,'INVALID_FILE');
+      const dir=await this.directory(area,true),name=`${safeId(token)}.bin`;
+      let exists=false;
+      try {await dir.getFileHandle(name);exists=true;}catch(error){if(!(error instanceof DOMException&&error.name==='NotFoundError'))throw error;}
+      requireStorage(!exists,'OPERATION_CONFLICT');
+      const handle=await dir.getFileHandle(name,{create:true});
+      output=await handle.createWritable();
+      while(true) {
+        if(signal?.aborted)throw new DigitalStorageException('OPERATION_CANCELLED');
+        const {value,done}=await reader.read();if(done)break;
+        size+=value.byteLength;requireStorage(value.byteLength<=CHUNK_SIZE&&size<=maxBytes,'INVALID_FILE');
+        await output.write(value as Uint8Array<ArrayBuffer>);await progress?.(size);
+      }
+      if(signal?.aborted)throw new DigitalStorageException('OPERATION_CANCELLED');
+      requireStorage(size===maxBytes,'INTEGRITY_MISMATCH');await output.close();output=undefined;
+    } catch(error) {await output?.abort().catch(()=>undefined);throw error;}
+    finally {signal?.removeEventListener('abort',stop);await reader.cancel().catch(()=>undefined);reader.releaseLock();}
   }
 }
