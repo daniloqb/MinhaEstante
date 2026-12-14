@@ -24,6 +24,7 @@ export interface SafDiagnosticResult {
   readonly cleanupError?: 'DIAGNOSTIC_CLEANUP_FAILED';
 }
 export interface AndroidSafBridge {
+  getLibraryEnvironment(): Promise<StorageResult<{ enabled: boolean }>>;
   getDevelopmentEnvironment(): Promise<StorageResult<{ enabled: boolean }>>;
   getConfiguration(): Promise<StorageResult<AndroidSafStatus>>;
   selectDirectory(request: ConfigurationRequest & { diagnosticOperationId?: string }): Promise<StorageResult<AndroidSafStatus>>;
@@ -34,7 +35,7 @@ export interface AndroidSafBridge {
 }
 
 export interface AndroidManagedStorageBridge {
-  importFile(request: { operationId: string; sourceReference: string; type: string; format: string }): Promise<StorageResult<StoredDigitalFile>>;
+  importFile(request: { operationId: string; sourceReference: string; type: string; format: string; bookId?: number; bookUuid?: string }): Promise<StorageResult<StoredDigitalFile>>;
   getManagedMetadata(request: { storageReference: string }): Promise<StorageResult<StoredFileMetadata>>;
   checkManagedAccess(request: { storageReference: string }): Promise<StorageResult<{ accessible: true }>>;
   verifyManagedFile(request: { storageReference: string; verificationId: string }): Promise<StorageResult<FileIntegrity>>;

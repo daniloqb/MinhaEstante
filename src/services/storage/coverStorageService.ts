@@ -1,3 +1,4 @@
+import { activeCatalogId, restoredCatalogActive } from '../library/activeCatalog';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { ImageService } from '../imageService';
@@ -199,7 +200,9 @@ export class CoverStorageService {
       throw new Error('Formato de imagem inválido ou arquivo corrompido');
     }
 
-    const relativePath = generateCoverFileName(bookId);
+    const relativePath = restoredCatalogActive()
+      ? generateCoverFileName(bookId).replace('covers/', `covers/library-${activeCatalogId()}-`)
+      : generateCoverFileName(bookId);
 
     if (this.isNative()) {
       await Filesystem.writeFile({
@@ -477,6 +480,7 @@ export class CoverStorageService {
    * Remove arquivo de capa de forma segura
    */
   static async deleteCover(relativePath: string): Promise<boolean> {
+    if (restoredCatalogActive()) return false;
     if (!relativePath || !relativePath.startsWith(COVERS_DIRECTORY)) {
       return false;
     }
@@ -511,6 +515,7 @@ export class CoverStorageService {
    * Limpeza de arquivos órfãos (arquivos na pasta covers/ que não pertencem a nenhum livro ativo)
    */
   static async cleanOrphanCovers(activePaths: string[]): Promise<number> {
+    if (restoredCatalogActive()) return 0;
     const activeSet = new Set(activePaths.filter(Boolean));
     let cleaned = 0;
 

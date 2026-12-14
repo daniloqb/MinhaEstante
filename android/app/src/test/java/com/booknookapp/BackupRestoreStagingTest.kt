@@ -4,9 +4,54 @@ import org.junit.Test
 import org.junit.Assert.*
 import java.io.*
 import java.nio.file.Files
+import java.util.zip.ZipFile
 
 /** Real JVM streams/files; destination backend is a filesystem double, NOT Android SAF. */
 class BackupRestoreStagingTest {
+    @Test fun representativeArchiveStreamsThroughNativeWriterAndInspector() {
+        val path=System.getenv("BACKUP_HOMOLOGATION_FIXTURE")
+        org.junit.Assume.assumeTrue("Requires the single synthetic 5.0B fixture",path!=null)
+        require(path=="/tmp/minhaestante50b-automated/B-current-v2.zip")
+        val source=File(path!!)
+        val inspected=BackupRestoreInspection.inspect(source)
+        assertTrue(source.length()>20L*1024*1024)
+        assertTrue(inspected.central.size>16)
+        assertTrue(inspected.central.size<=BackupCapacity.ENTRIES)
+        val output=File(source.parentFile,"native-roundtrip-v2.zip")
+        ZipFile(source).use { zip ->
+            var largest=0
+            val sources=zip.entries().toList().map { entry -> BackupZipProof.Source(entry.name) {
+                object:FilterInputStream(zip.getInputStream(entry)) {
+                    override fun read(b:ByteArray,off:Int,len:Int):Int {largest=maxOf(largest,len);return `in`.read(b,off,len)}
+                }
+            } }
+            val result=BackupZipProof.write(sources,output.outputStream())
+            assertTrue(largest<=65536);assertTrue(result.inputBytes<=BackupCapacity.TOTAL)
+        }
+        assertEquals(inspected.entries.sortedBy{it.path},BackupRestoreInspection.inspect(output).entries.sortedBy{it.path})
+        val root=Files.createTempDirectory("homologation-staging-synthetic-").toFile()
+        try {
+            val cache=BackupRestoreInspection.cache({output.inputStream()},File(root,"cache"),output.length(),Long.MAX_VALUE)
+            val journal=ImportJournal(Metadata(File(root,"journal")));val backend=Backend(File(root,"managed"))
+            val staging=BackupRestoreStaging(journal,backend)
+            val media=inspected.entries.filter{it.path.startsWith("media/")}
+            for(e in media) {
+                val format=e.path.substringAfterLast('.')
+                val row=staging.stage(cache,java.util.UUID.randomUUID().toString(),"isolated-tree",
+                    BackupRestoreStaging.Entry(e.path,e.size,e.sha256,format,if(format=="mp3")"audiobook" else "ebook"),{true})
+                assertEquals("FILE_READY",row.stage);assertEquals(e.sha256,row.hash)
+                assertEquals(e.sha256,DigitalStorageEngine(journal,backend).verify(row.token).sha256)
+            }
+            val covers=BackupRestoreCovers(root)
+            for(e in inspected.entries.filter{it.path.startsWith("covers/")}) {
+                val id=java.util.UUID.randomUUID().toString();val format=e.path.substringAfterLast('.')
+                covers.stage(cache,id,e.path,format,e.size,e.sha256,{true},{false});covers.verify(id,format,e.size,e.sha256)
+            }
+            assertEquals(media.size,backend.creates);assertTrue(backend.largest<=65536)
+            assertTrue(media.sumOf{it.size}>8L*1024*1024)
+        } finally {root.deleteRecursively()}
+    }
+
     private class Metadata(private val root:File):MetadataFiles {
         override fun read(key:String)=File(root,key).takeIf{it.exists()}?.readBytes()
         override fun keys()=root.listFiles()?.map{it.name}?:emptyList()

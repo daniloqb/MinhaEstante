@@ -68,7 +68,9 @@ describe('Backup v2: versioned portable manifest', () => {
     ['reading', undefined, 'INVALID_MANIFEST'], ['media', undefined, 'INVALID_MANIFEST'],
     ['covers', undefined, 'INVALID_MANIFEST'], ['acknowledgedOmissions', undefined, 'INVALID_MANIFEST'],
   ])('rejects missing/invalid %s (%s)', (key, value, expected) => {
-    expect(errorCode(validateBackupV2Manifest({ ...manifest(), [key]: value }, [bookUuid]))).toBe(expected);
+    const result = validateBackupV2Manifest({ ...manifest(), [key]: value }, [bookUuid]);
+    expect(errorCode(result)).toBe(expected);
+    if (key === 'backupVersion' && !result.valid) expect(result.issues[0].at).toBe('backupVersion');
   });
   it.each([
     ['type', 'audio', 'INVALID_MANIFEST'], ['format', 'mp3', 'INVALID_MANIFEST'], ['bookUuid', 'missing-book', 'INVALID_REFERENCE'],

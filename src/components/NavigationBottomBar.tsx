@@ -3,7 +3,7 @@ import { Sparkles, BookOpen, Search, BarChart3, Settings } from 'lucide-react';
 import { WoodPalette } from '../theme/woodTheme';
 import { useI18n } from '../i18n/I18nContext';
 
-export type MainTab = 'INICIO' | 'ESTANTE' | 'EMPRESTADOS' | 'BUSCAR' | 'ESTATISTICAS' | 'CONFIG';
+export type MainTab = 'INICIO' | 'ESTANTE' | 'EMPRESTADOS' | 'BUSCAR' | 'ESTATISTICAS' | 'CONFIG' | 'LENDO';
 
 interface NavigationBottomBarProps {
   palette: WoodPalette;
@@ -55,7 +55,7 @@ export const NavigationBottomBar: React.FC<NavigationBottomBarProps> = ({
       >
         {tabs.map((tab) => {
           const isSelected =
-            currentTab === tab.id || (tab.id === 'ESTANTE' && currentTab === 'EMPRESTADOS');
+            currentTab === tab.id || (tab.id === 'ESTANTE' && (currentTab === 'EMPRESTADOS' || currentTab === 'LENDO'));
           const IconComponent = tab.icon;
 
           return (

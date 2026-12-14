@@ -140,7 +140,8 @@ export class AndroidSafStorageProvider implements IDigitalStorageProvider, IDigi
       opaqueToken(request.operationId);
       requireStorage(isValidAttachmentTypeAndFormat(request.type, request.format), 'UNSUPPORTED_FORMAT');
       return this.nativeContext(request.operationId, context, () => this.bridge.importFile!({ operationId: request.operationId,
-        sourceReference: selected.source.sourceReference, type: request.type, format: request.format }));
+        sourceReference: selected.source.sourceReference, type: request.type, format: request.format,
+        ...(request.targetBook ? {bookId: request.targetBook.id, bookUuid: request.targetBook.uuid} : {}) }));
     }, (v) => {
       const stored = normalizeStoredFile(v);
       requireStorage(stored.file.storageProvider === this.id && stored.operationId === request.operationId

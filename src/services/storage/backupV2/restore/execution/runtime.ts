@@ -11,6 +11,7 @@ import {WebRestoreStaging} from './web';
 import {RestoreJournal} from './journal';
 import {BackupV2RestoreExecutor} from './BackupV2RestoreExecutor';
 import {demand} from './contracts';
+import {inspectRestoredLibrary} from './inspection';
 
 /** Only an explicit synthetic namespace and opt-in DEV bundle can compose an executor.
  * Call from a DedicatedWorker: ZIP parsing, media SHA/copy/readback stay off the UI thread.
@@ -31,5 +32,7 @@ export async function createIsolatedWebRestore(name:string,checkpoint?:(point:st
   const db=new WebPersistentDatabaseAdapter(records),domain=new WebRestoreDomain(db),staging=new WebRestoreStaging(provider,files),journal=new RestoreJournal(records);
   const planner=new BackupV2RestorePlanner({catalog:new RestoreCatalogRepository(db),inspect:inspectRestoreZip,capabilities:()=>readRestoreCapabilities(provider)});
   const executor=new BackupV2RestoreExecutor({assertIsolatedDev,planner,domain,staging,lock:browserExclusiveLock,checkpoint},journal);
-  return {db,domain,staging,journal,planner,executor,files,records};
+  const inspectLibrary=()=>browserExclusiveLock('backup-restore-execution',()=>inspectRestoredLibrary({domain,journal,
+    verify:r=>staging.verify(r),readCover:r=>staging.readCover(r)}));
+  return {db,domain,staging,journal,planner,executor,files,records,inspectLibrary};
 }

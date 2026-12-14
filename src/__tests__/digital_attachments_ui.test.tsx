@@ -10,10 +10,10 @@ import { BookAttachmentRepository } from '../services/database/bookAttachmentRep
 import { ReadingSessionRepository } from '../services/database/readingSessionRepository';
 import { ReadingProgressRepository } from '../services/database/readingProgressRepository';
 import { ReaderPositionRepository } from '../services/database/readerPositionRepository';
-import { DigitalStorageTestProvider } from './helpers/DigitalStorageTestProvider';
+import { DigitalStorageTestProvider, storedFile } from './helpers/DigitalStorageTestProvider';
 import type { AttachmentLinkIntent, StorageOperationSnapshot } from '../services/storage/digital/operations';
 import type { DigitalLibrary } from '../services/storage/digital/composeDigitalLibrary';
-import type { StorageResult } from '../services/storage/digital/contracts';
+import type { StorageResult, StoredDigitalFile } from '../services/storage/digital/contracts';
 import type { AttachmentFormat, BookAttachment } from '../types/digitalMedia';
 import type { BookFormat } from '../types/book';
 import { DigitalAttachmentsView, attachmentProgress } from '../components/DigitalAttachmentsSection';
@@ -44,7 +44,7 @@ async function setup(formats: BookFormat[] = ['fisico'], db: IDatabaseService = 
   };
   const p = Object.assign(provider, { getOperation,
     listOperations: vi.fn(async () => storageSuccess([...ops.values()])),
-    recoverImport: vi.fn(async () => storageFailure('RECOVERY_REQUIRED')),
+    recoverImport: vi.fn(async (): Promise<StorageResult<StoredDigitalFile>> => storageFailure('RECOVERY_REQUIRED')),
     beginAttachmentLink: async (id: string, linkContext: AttachmentLinkIntent) => {
       const op = await getOperation(id); if (op.status !== 'success') return op;
       const next = { ...op.value, state: 'LINKING' as const, linkContext }; ops.set(id, next); return storageSuccess(next);
@@ -68,6 +68,20 @@ function markup(state: ReturnType<AttachmentsPresentation['getSnapshot']>, local
 }
 afterEach(() => vi.useRealTimers());
 describe('attachments UI adapter and actual React server rendering (simulated backend, not physical SAF)', () => {
+  it('recovers a catalog copy without claiming a completed link when no durable link intention exists',async()=>{
+    const h=await setup(),stored=storedFile(h.provider.id,'interrupted-copy');
+    h.provider.files.set(stored.file.storageReference,stored);
+    h.ops.set(stored.operationId,{operationId:stored.operationId,state:'RECOVERY_REQUIRED',type:'ebook',format:'epub',
+      bytesProcessed:0,createdAt:1,updatedAt:1,ownerBookId:h.book.id,ownerBookUuid:h.book.uuid});
+    h.provider.recoverImport.mockImplementationOnce(async()=>{
+      h.ops.set(stored.operationId,{...h.ops.get(stored.operationId)!,state:'FILE_READY',stored});return storageSuccess(stored);
+    });
+    await h.presentation.refresh();expect(h.presentation.getSnapshot().recoverable).toContain('ebook');
+    await h.presentation.recover('ebook');
+    expect(h.presentation.getSnapshot().feedback).toEqual({kind:'pending',code:'RECOVERY_REQUIRED'});
+    expect(await new BookAttachmentRepository(h.db).count()).toBe(0);expect(h.provider.completeImportOperation).not.toHaveBeenCalled();
+    expect(h.ops.get(stored.operationId)?.state).toBe('FILE_READY');
+  });
   it('renders both empty slots and the backup limitation before import', async () => {
     const h = await setup(), html = markup(h.presentation.getSnapshot());
     expect(html).toContain('Nenhum e-book anexado'); expect(html).toContain('Nenhum audiolivro anexado');

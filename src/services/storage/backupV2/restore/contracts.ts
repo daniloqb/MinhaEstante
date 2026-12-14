@@ -1,5 +1,5 @@
 import type { Book } from '../../../../types/book';
-import type { BackupArchiveEntry, BackupArchiveFile, BackupIssue, BackupReadingData, BackupRestoreMode, BackupV2Manifest, BackupValidationLimits } from '../contracts';
+import type { BackupArchiveEntry, BackupArchiveFile, BackupIssue, BackupReadingData, BackupRestoreMode, BackupV2Manifest, HybridManifest, BackupValidationLimits } from '../contracts';
 import { DEFAULT_BACKUP_LIMITS } from '../contracts';
 import { ANDROID_EXPORT_MAX_BYTES, ANDROID_EXPORT_MAX_ENTRY_BYTES, WEB_EXPORT_MAX_BYTES, WEB_EXPORT_MAX_ENTRY_BYTES } from '../export/prepare';
 
@@ -36,16 +36,41 @@ export interface RestoreInspectionEvidence {
   readonly complete: boolean;
 }
 export interface BackupV2RestoreInspection {
-  readonly format: 'v2' | 'legacy' | 'unknown';
+  readonly format: 'v2' | 'hybrid' | 'legacy' | 'unknown';
   readonly validation: RestoreVerificationState;
   readonly source: RestoreSourceIdentity | null;
   readonly zip64: boolean;
-  readonly manifest: BackupV2Manifest | null;
+  readonly manifest: BackupV2Manifest | HybridManifest | null;
   readonly books: readonly Book[];
   readonly reading: BackupReadingData | null;
   readonly issues: readonly BackupIssue[];
   readonly verifiedEntries: readonly BackupArchiveFile[];
   readonly legacyFlow?: 'BackupService.restoreFromZip';
+  /** Only the isolated Android ingress opts into journaled v1 execution. No v2 manifest is manufactured. */
+  readonly legacyContent?: {
+    readonly backupId: string;
+    readonly createdAt: string;
+    readonly files: readonly BackupArchiveFile[];
+    readonly covers: readonly BackupArchiveFile[];
+  };
+}
+/** Common execution inputs; the archive's source version remains explicit. */
+export function restoreContent(i: BackupV2RestoreInspection): {
+  sourceVersion: 1 | 2 | 3; backupId: string; covers: readonly BackupArchiveFile[];
+  media: BackupV2Manifest['media']; reading: BackupReadingData; files: readonly BackupArchiveFile[]; fileCount: number;
+} | undefined {
+  if ((i.format === 'v2' || i.format === 'hybrid') && i.manifest && i.reading) return {
+    sourceVersion: i.format === 'hybrid' ? 3 as const : 2 as const, backupId: i.manifest.backupId, covers: i.manifest.covers,
+    media: i.manifest.media, reading: i.reading,
+    files: [i.manifest.bibliography, i.manifest.reading, ...i.manifest.covers, ...i.manifest.media.filter(m => m.state === 'included')],
+    fileCount: 3 + i.manifest.covers.length + i.manifest.media.filter(m => m.state === 'included').length,
+  };
+  if (i.format === 'legacy' && i.legacyContent) return {
+    sourceVersion: 1 as const, backupId: i.legacyContent.backupId, covers: i.legacyContent.covers,
+    media: [] as BackupV2Manifest['media'], reading: {readerPositions: [], sessions: [], progress: []} as BackupReadingData,
+    files: i.legacyContent.files, fileCount: i.legacyContent.files.length,
+  };
+  return undefined;
 }
 export interface BackupV2RestoreCapabilities {
   readonly platform: 'web' | 'android';
@@ -75,7 +100,7 @@ export interface BackupV2RestoreConflict {
 }
 export interface RestoreLogicalOperation {
   readonly kind: 'create-book' | 'review-book' | 'stage-cover' | 'stage-media' | 'rebuild-position-after-media'
-    | 'restore-session' | 'restore-progress';
+    | 'restore-session' | 'restore-progress' | 'restore-tracking';
   readonly bookUuid: string;
   readonly incomingId: string;
   readonly dependsOn: readonly string[];
@@ -91,14 +116,14 @@ export interface BackupV2RestoreMediaPlan {
 export interface BackupV2RestorePlan {
   readonly planVersion: 1;
   readonly planId: string;
-  readonly backupVersion: 2 | null;
+  readonly backupVersion: 1 | 2 | 3 | null;
   readonly backupId: string | null;
   readonly source: RestoreSourceIdentity | null;
   readonly targetDigest: string;
   readonly targetRevision: number | null;
   readonly capabilitiesDigest: string;
   readonly mode: BackupRestoreMode;
-  readonly counts: { readonly books: number; readonly covers: number; readonly attachments: number; readonly positions: number; readonly sessions: number; readonly progress: number };
+  readonly counts: { readonly tracking?: number; readonly books: number; readonly covers: number; readonly attachments: number; readonly positions: number; readonly sessions: number; readonly progress: number };
   readonly totalUncompressedBytes: number;
   readonly space: { readonly zipBytes: number; readonly cacheBytes: number; readonly stagingBytes: number; readonly futureCopyBytes: number;
     readonly metadataOverheadBytes: number; readonly privateRequiredBytes: number; readonly destinationRequiredBytes: number;

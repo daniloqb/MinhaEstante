@@ -1,5 +1,47 @@
 # MinhaEstante 2.0 — Fundação de Dados e Armazenamento Digital
 
+> Atualização 5.0C (01/12/2026): o v1 isolado passa pelo mesmo executor, journal,
+> lease nativo e recibo atômico do v2, com origem explicitamente v1. O normalizador
+> usa inspeção integral CRC/SHA, UUIDs ausentes estáveis e migração sem deduplicação;
+> não fabrica manifesto v2. O callback sem journal foi removido. Ativação/exportação
+> reconhecem v1 novo com recibo e conservam o v1 histórico. Sem novo schema ou SQL.
+> A capability da homologação passa a permitir o fluxo; validação física Android
+> v1 ainda pendente, sem geração/instalação de APK nesta tarefa. Ver
+> [5.0C e limites de validação](MINHAESTANTE_5_0C_LEGACY_RESTORE_LIFECYCLE.md).
+> O bloqueio v1 relatado no adendo seguinte descreve a versão anterior.
+
+> Atualização 5.0B (28/11/2026): a composição funcional Android foi compartilhada em
+> `src/backup`, habilitada também em `homologation` (`com.booknookapp.homolog`), sem
+> depender de DEBUG nem da Activity diagnóstica. `BackupAppEnvironment` valida
+> capability de build, marker, identidade e sandbox; ownership/seleção/SAF/leases
+> continuam definindo os catálogos autorizados. Release permanece desabilitado.
+> Staging mantém CRC/SHA e passa a verificar a entrada individual, evitando varrer
+> o ZIP inteiro para cada mídia. Tetos de execução: 101 MiB conteúdo, 104 MiB ZIP,
+> 1.024 entradas, journals 4 MiB e snapshot nativo 8 MiB, sujeitos a quota/espaço.
+> V1 conserva as datas na importação em lote. Código Kotlin/Java e ciclo sintético
+> desktop/JVM verificados. Em 29/11/2026, APK de homologação autorizado e atualizado
+> preservando dados. Exportação v2 física SAF passou, com CRC/SHA independentes e
+> igualdade dos payloads antes/depois da inspeção recusada. A continuação comprovou
+> marcador de cache ausente (`prepare/CACHE_LOOKUP/OWNER_MISSING`). A bridge agora
+> distingue `INSPECTION_CACHE_UNTRUSTED` de recuperação de executor; a UI não mostra
+> uma inspeção falha como conteúdo vazio. Diagnóstico somente com códigos fixos,
+> sem depuração geral. Ownership continua bloqueante, sem limpeza, reconstrução
+> de marcador ou mudança de gates. O complemento implementou aposentadoria lógica
+> com prova de inatividade, evidência atômica no registro de seleção existente e
+> arquivos imutáveis/conservados; a entrada jamais volta a ser fonte. Leases e
+> journals existentes agora descobrem/bloqueiam pendências v2 entre todos os destinos.
+> Cancelamento terminal exige escritores drenados, recibo SQL ausente e domínio vazio;
+> commit encontrado segue reconciliação, sem replay de INSERTs. O ciclo físico v2
+> passou: nova Biblioteca restaurada 6, RECONCILED/verified, ativação, reabertura com
+> seleção persistida e retorno à Biblioteca restaurada 3, novamente verificada.
+> O importador v1 isolado não tem início durável/recovery equivalente: a capability
+> da homologação bloqueia sua execução (`legacyLifecycle=false`), mantendo inspeção,
+> bibliotecas existentes, exportação padrão e fluxos públicos legados. Datas v1 ainda
+> não foram comprovadas fisicamente. Sem novo journal, infraestrutura de concorrência
+> paralela, limpeza ou alteração de schema. Ver limites e evidências na seção J.
+> Consulte [entrega e limites](MINHAESTANTE_5_0B_DISTRIBUTABLE_BACKUP.md).
+> As seções seguintes preservam o histórico das fases anteriores.
+
 **Documento Técnico da Fase 1 — Modelos, Esquema SQLite e Contratos Arquiteturais**
 
 Atualizado até a **Fase 4.3A: inspeção e planejamento de restauração somente leitura**.
@@ -1440,3 +1482,418 @@ Android permanece sem composição executora física: cache/ZipFile alimentam o 
 digital em testes JVM, mas faltam ambiente nativo isolado, recibo SQL e ligação de
 journal/bridge/capas, além de provas SAF. UNKNOWN_SPACE permanece bloqueado.
 Não houve APK/AAB, cap sync, instalação, limpeza de dados, commit/push ou release.
+
+## 36. Fase 4.3B.1 — composição Android isolada (02/11/2026)
+
+[Implementação e matriz](MINHAESTANTE_4_3B1_ANDROID_RESTORE_EXECUTION.md).
+A variante `restoreDebug` usa `com.booknookapp.restoretest` e assets diagnósticos
+explícitos. Package, marcador, dataDir, banco UUID e subpasta SAF são verificados
+nativamente; o executor falha fechado fora desse conjunto.
+
+O banco novo recebe o recibo SQL exato sem alterar `CURRENT_DB_VERSION` ou migrações.
+`NativeSQLiteDatabaseAdapter` aceita conexão isolada já inicializada; `SqlRestoreDomain`
+e `importRestored` mantêm commit atômico e mutex sem publicar reentrância global.
+
+A bridge guarda journal, lock, consentimento, cache e destinos. Ela não aceita URI,
+SQL ou caminho físico do JavaScript. ZIP/mídias permanecem nativos; capas usam o
+armazenamento privado existente. Recovery consulta recibo sem replay/exclusão. A
+exceção UNKNOWN_SPACE é limitada ao pacote sintético e preserva os demais runtimes.
+
+No Android 14 físico, um ZIP Web sintético restaurou 2 livros, 1 capa, 3 anexos,
+posição, sessão e progresso. Recovery após reabertura e após perda do checkpoint
+pós-COMMIT convergiu sem replay. Duas execuções concorrentes produziram um commit e
+`OPERATION_CONFLICT`. Três testes instrumentados validaram SQLite/rollback/esquema.
+Suites finais: 1.034 Vitest, 96 JVM e Chrome Web 34/34.
+
+## 37. Fase 4.3C — apresentação DEV, recovery e auditoria somente leitura
+
+[Fluxos, estados, matriz e limites](MINHAESTANTE_4_3C_RESTORE_UI_RECOVERY.md).
+`src/dev/backupRestoreUi` coordena portas dos runtimes existentes, sem SQL/arquivos
+ou segundo validador bibliográfico. Consentimentos/plano/fonte não são restaurados
+como autorização após reiniciar. Android conserva UUID do alvo mesmo se abrir falhar.
+
+`restore/execution/inspection.ts` consulta recibo/journal, digests do catálogo/staging,
+verifica arquivos e capas, fecha o snapshot e diferencia verificado/divergente/
+indisponível/pendente. Não faz recovery ou gravação; o lock existente protege a
+consulta e o fechamento detecta edições concorrentes de domínio. Recovery continua
+no executor e pode consultar o recibo mesmo sem checkpoint pós-commit no journal.
+Checkpoints de verificação e eventos nativos de inspeção alimentam progresso sem
+novos estados duráveis. Capas usam OPFS/Directory.Data existentes, URLs temporárias
+revogadas e detecção de falha visual. Nenhuma migração/transação foi redesenhada.
+
+Seis dicionários DEV completos. Bundles público/DEV e compilação nativa separados,
+1.075 Vitest, 98 JVM, Chrome/Firefox/PWA reais sintéticos. Sem aparelho nesta sessão:
+a UI restoretest ainda precisa de homologação física, inclusive cancelamento e
+recuperação após interrupção. Sem APK/AAB, cap sync, instalação ou commit/push.
+
+### Fase 4.4A — observação semântica e ciclo integrado parcial (03/11/2026)
+
+`src/dev/backupCycle` compõe uma origem Web em namespace sintético vazio com os
+repositórios, provider OPFS, coordenador de anexos e BackupV2ExportCoordinator
+existentes. Usa WebExportDestination/Worker real; a entrega ensaiada é test-opfs,
+sem promover esse destino a seletor externo homologado. A entrada/configuração DEV
+é separada; não entra no build público. A referência textual só contém dados sintéticos.
+
+O comparador resolve IDs por UUID/slot e relações de sessões/progresso, compara
+metadados portáveis e evidência dos bytes. O observador reutiliza inspectRestoredLibrary
+e decodifica capas; não grava domínio/journal nem cria autorização. Os entrypoints
+DEV Web/restoretest expõem somente esse inventário para o runner. Recibos, SQL,
+transações, CAS/leases, limites nativos e algoritmo de recovery não mudaram.
+
+Chrome/Firefox/PWA instalada e dois ciclos Web → Android físico passaram com
+equivalência, reabertura e recovery repetido. 1.090 Vitest, 98 JVM, três instrumentados;
+APK/instalação somente restoretest explicitamente autorizados, sem cap sync ou
+commit/push. [Matriz, evidências e NO-GO](MINHAESTANTE_4_4A_BACKUP_RESTORE_VALIDATION.md).
+
+O exportador Kotlin 4.2B exige com.booknookapp.dev e não está registrado em restoretest.
+Não foi ampliado o gate: a composição de origem precisa estabelecer ownership do
+catálogo/journal/fontes do mesmo alvo sintético antes dos ciclos Android → Web/Android.
+Essa lacuna, a entrega externa Web e ensaios físicos/manuais pendentes impedem aceitação
+integral da 4.4A. Nenhuma funcionalidade da 4.4B foi adicionada.
+
+### Fase 4.4A.1 — composição sintética Android, homologação pendente (06/11/2026)
+
+`SyntheticBackupExportPlugin` especializa a política de origem do companion 4.2B;
+seletor, streaming, codec, hashes, close/readback e confirmação permanecem herdados.
+Registro somente em DEBUG/restoretest; o gate original continua DEBUG/DEV.
+`SyntheticExportCatalog` resolve nativamente target existente, owner PREPARED, banco
+exato no dataDir, configuração SAF, recibo reconciliado e referências gerenciadas.
+Metadados físicos não são entradas de autorização da interface React.
+
+A revisão cobre domínio, recibos, owner, journals de importação/restauração e binding
+SAF físico. Leitura de SQLite ocorre em snapshot curto, antes dos streams. Livro,
+anexo, categoria/formato, árvore, referência, tamanho/SHA e link do ImportJournal
+precisam concordar. Capas v2 usam descritores verificados e abertura nativa.
+O journal de exportação é separado por target, com operação/revisão/entradas/destino;
+até registros completed precisam comprovar identidade. Links que redirecionem
+owner/journal e banco sintético incorreto falham fechados, sem reparo/exclusão.
+
+Sessão efêmera usa relógio monotônico e o lease compartilhado com restauração.
+Cancelar/abandonar a própria operação continua possível após expiração, sem renovar
+autorização de leitura/escrita/confirm. Seleção e callback SAF são serializados
+no executor existente. Não há transação longa nem retomada incremental nova.
+
+`SyntheticExportRuntime.ts` usa os repositórios e coordenador existentes; só aceita
+adaptadores nativos vivos associados ao UUID. O painel mostra categorias, revisão,
+journals, opções inicialmente falsas e checkpoints reais. Sem categorias permanece
+v1; seleções parciais filtram somente mídia/posição, preservando histórico deliberado.
+O runner PWA ganhou ensaio externo optativo, sem substituir o seletor nativo.
+
+Validação atual: 1.107 Vitest, 112 JVM, TypeScript/builds/compilação Kotlin/Java;
+instrumentados compilados, mas zero executados. Chrome/Firefox/PWA reais passaram
+nos ciclos Web e seletores externos desktop retornaram recibos CRC/SHA verificados,
+com a interação final do diálogo não observada independentemente. ADB sem aparelho;
+nenhum ZIP Android real novo, APK/AAB, instalação, cap sync ou migração pessoal.
+[Relatório e NO-GO](MINHAESTANTE_4_4A1_ANDROID_SYNTHETIC_EXPORT.md): composição
+implementada/compilada não comprova SAF físico, isolamento A/B ou Android → Web/
+PWA/Android. Evidências anteriores foram preservadas; publicação continua bloqueada.
+
+### Homologação física da composição 4.4A.1 — 06/11/2026
+
+**GO para ensaios de robustez da 4.4B; publicação bloqueada.**
+[Contratos, matriz e evidências físicas](MINHAESTANTE_4_4A1_ANDROID_SYNTHETIC_EXPORT.md).
+O coordenador real e pipeline Kotlin 4.2B geraram três ZIPs SAF verificados. Android
+A → Chrome/Firefox/PWA/Android C e Web → Android → Web passaram com readback,
+equivalência, reabertura e recovery repetido. Não foi criado codec ou comparador novo.
+
+O aparelho demonstrou que criar um SQLiteConnection independente por target fazia
+checkConnectionsConsistency fechar conexões de outros targets. O runtime sintético
+usa um único registro SDK e o AsyncMutex existente para abertura/refcounts/fechamento;
+a reconciliação de conexões órfãs ocorre antes do primeiro target vivo. A preparação
+e o descarte da origem exportadora A não fecham mais o catálogo C visível. Os leases
+nativos e a proveniência WeakMap dos adaptadores permanecem distintos desse registro.
+Não houve SQL novo, esquema ou migração. Duas regressões exercitam o SDK real com
+plugin simulado; o caso também foi repetido no Android físico com C open=true e
+integridade verified antes/durante/depois de A. KEEP_SCREEN_ON é somente uma flag
+da janela DEBUG/restoretest visível, sem permissões/configuração global.
+
+Sessão expirada nativa recusou leitura/escrita/confirm; closeSource autenticado
+liberou o lease e nova sessão abriu, sem modificar a revisão. Nove checks do seletor
+CANCELLED e doze de expiração real complementam 27 probes A/B, quatro instrumentados,
+1.109 Vitest/50 arquivos e 112 JVM. Produção/DEV e gates originais não foram ampliados.
+
+Uma tentativa que perdeu contexto deixou selecting no export-journal A. A abertura
+normal recusa RECOVERY_REQUIRED, conservando esse bloqueio de revisão e todos os
+bytes. O lease A está livre e a biblioteca permanece verificável; não há mecanismo
+novo de resumir/reparar/limpar esse export. D contém restauração CANCELLED legítima,
+sem COMMIT, e é recusado como origem até revisão, com recovery sem replay. Esses
+negativos ficam preservados para a robustez 4.4B; o GO não autoriza reaproveitar A
+para nova exportação nem apagar registros/saídas. Nenhuma funcionalidade 4.4B ou
+liberação pública foi implementada.
+
+### Fase 4.4B.1 — revisão e decisões de exportação no restoretest (08/11/2026)
+
+`SyntheticExportRecovery` integra o plugin e painel existentes, sem outro exportador.
+Revisão somente leitura consulta ownership/lease; decisões adquirem lease exclusivo,
+revalidam origem/journal e registram o estado anterior integral em AtomicFile.
+`selecting` sem destino/entradas/recibo pode virar `abandoned` mediante confirmação
+e comprovação de contexto anterior encerrado. ZIP conhecido exige recibo nativo,
+permissão persistida, readback SHA/tamanho, CRC/SHA das entradas, manifesto e origem
+atuais; reconciliação não reexecuta streaming. Cancelamentos/falhas com saída
+inconclusiva continuam bloqueados. A/D permanecem protegidos contra decisões.
+Encerramento e reconciliação com recibo comprovados no aparelho, incluindo reabertura,
+repetição sem duplicar auditoria, recusa de credencial/operationId antigos e nova
+prévia independente. ZIP externo/banco C e journals/bancos A/D inalterados. E/B com
+destinos sem recibo continuam em revisão. Escopo DEV/restoretest concluído; publicação
+permanece bloqueada. [Entrega e limites](MINHAESTANTE_4_4B1_EXPORT_RECOVERY.md).
+
+### Fase 4.5 — composição nas Configurações normais DEV (08/11/2026)
+
+`SettingsBackupScreen` integra `BackupExportGate`/`BackupExportSection` no card
+existente. Opções desmarcadas selecionam o serializer/delivery v1; alguma categoria
+selecionada prepara a biblioteca ativa via `BackupCatalogRepository` e executa
+`BackupV2ExportCoordinator`/destino existente. Sem novo exporter ou formato. Resultado
+legado descreve geração/entrega solicitada; v2 depende de recibo/readback/revalidação.
+Pendências SAF nativas prevalecem sobre espelho JS; estado inconclusivo bloqueia
+nova exportação digital sem ação inventada de descarte no DEV normal.
+
+`BackupExportTiming` limita seleção humana a 20 minutos e I/O/confirmação a 10,
+sem reviver autorização expirada. Gate exato DEV, ownership/cancelamento preservados;
+restoretest conserva sua política. Destino exige nome por UUID e arquivo vazio,
+com referência privada conservada antes de validar. Build normal DEV separado dos
+assets públicos/diagnósticos. Código e regressões aprovados; prova física pelas
+Configurações Android concluída após instalar DEV com `--no-streaming -r`: v1,
+v2 EPUB/PDF/MP3 e cancelamento SAF. Documentos externos conferidos, origem sintética
+preservada, nova prévia permitida e descartada, reabertura sem bloqueio. Ausência
+final do restoretest esclarecida pelo usuário: remoção manual durante os testes,
+sem comando de desinstalação/limpeza pelo agente e sem reinstalação. Retenção dos
+dados após a remoção não verificada. Chrome foi
+validado na interface normal com download v1 e sink OPFS sintético v2, sem afirmar
+homologação externa FSA. [Uso, evidências e limites](MINHAESTANTE_4_5_BACKUP_V2_SETTINGS.md).
+
+
+### Fase 4.6 — restauração isolada na aplicação Android DEV (08/11/2026)
+
+`BackupRestoreGate` carrega a composição normal apenas no DEV. Capacidade nativa
+exige debug, package/BuildConfig/marker/dataDir exatos; `IsolatedRestoreEnvironment`
+separa perfil DEV (`restore-dev-v1`, `restore_dev_46_*`) do restoretest. O executor,
+SQLite/staging/journals/receipts e leases existentes são reutilizados. Nenhuma
+entrada aceita o banco ativo como destino; cada tentativa exige novo catálogo
+vazio e consentimento explícito. Registro SDK SQLite compartilhado impede que a
+checagem de consistência feche a conexão ativa; repositórios continuam separados.
+
+`settings/android.ts` liga seleção/classificação, inspeção, plano, autorização,
+execução, recovery e consulta ao controlador existente embutido em Configurações.
+V1 usa o serializer/importador original com repositório vazio explícito e namespace
+de capas; nenhum `setRepository` global ou limpeza do ativo. Exportação do catálogo
+isolado usa a composição nativa de origem owned/reconciled, o coordenador 4.2B e
+suas verificações de snapshot/readback/CRC/SHA, sem contornar o journal da origem.
+Aviso de restauração muda somente com capability real, sempre preservando a
+recomendação de conservar originais. Build público conserva o legado.
+
+Prova física na tela normal: v1/v2 externos válidos, restaurações isoladas novas,
+capas/mídias/histórico após reabrir e cancelamento SAF sem bloqueio residual. Banco
+ativo/238 arquivos preexistentes e valores de 19 vínculos SAF inalterados. A origem
+ativa continua legitimamente bloqueada por seu journal antigo sem recibo.
+[Relatório](MINHAESTANTE_4_6_BACKUP_RESTORE_SETTINGS.md). Não há ativação/troca de
+catálogo, restauração pública, ampliação de limites ou nova política de limpeza.
+
+
+### Fase 4.7 — mesmo motor de recovery no journal DEV ativo (08/11/2026)
+
+`SyntheticExportRecovery` aceita composição nativa para o diretório fixo
+`backup-v2-export-journal`, com ownership compartilhado do writer e streams ativos;
+catálogos isolados mantêm seu lease/ownership/revisão. `BackupExportRecoveryPolicy`
+adiciona `retire` apenas para falha/cancelamento terminal, destino conhecido e sem
+recibo. Decisão confirmada e revalidada grava `closed-unconfirmed` com auditoria
+integral AtomicFile; ausência de auditoria válida mantém o bloqueio. Não modifica
+saída, domínio ou formato ZIP. Nova operação mantém UUID novo e seleção SAF nova.
+
+`BackupExportRecoverySection` compõe a bridge existente nas Configurações, com
+estado traduzido, presença de recibo, observação do destino, ações autorizadas e
+confirmação explícita. Inspeção sem recibo só observa acesso; verificação com recibo
+reutiliza readback/CRC/SHA/manifesto. Sem prova nativa de revisão da origem ativa não
+oferece reconciliar; isolados conservam reconciliação anterior. Documentos conhecidos
+não desaparecem após validação recusada no callback SAF. Público conserva seu gate.
+
+[Prova e estado da operação histórica real](MINHAESTANTE_4_7_ACTIVE_EXPORT_RECOVERY.md).
+Ensaio sintético comprovou recusa ativa, parcial retido, auditoria idempotente,
+reabertura e ZIP novo verificado, com origem preservada. Decisão real exige a
+confirmação manual do usuário e o estado efetivamente persistido, nunca só o relato
+de um clique; ambos foram comprovados nesta entrega. Sem ativação, limpeza ou novo
+armazenamento.
+
+
+Correção da apresentação 4.7: `BackupExportRecoverySection` separa inicialização do
+serviço por escopo da atualização da lista; leituras anteriores são descartadas ao
+iniciar ação, e refresh posterior não apaga o resultado persistido. Confirmação
+mantida durante atualização, foco e alvo mínimo de 44 px. `ExportRecoveryFailure`
+preserva somente motivos nativos permitidos. Decisão histórica real comprovada
+`closed-unconfirmed`/uma auditoria após confirmação manual; ajuste de UI instalado
+com atualização preservando dados, versão e certificado somente no DEV. Nova
+exportação normal da biblioteca ativa foi verificada pelo readback/CRC/SHA e
+persistiu `completed` após reabrir; revisão `READY`. SQLite, arquivos preexistentes
+fora do journal autorizado e vínculos SAF preservados. Não houve nova mudança
+Kotlin/esquema/gates neste ajuste da apresentação.
+
+### Fase 4.8 — resolvedor de catálogo no bootstrap DEV
+
+`LibraryActivationPlugin` descobre targets 4.6 e resolve ownership/esquema/arquivos
+nativamente. A seleção active/previous/generation usa AndroidMetadataFiles/AtomicFile,
+sem nova tabela e sem mover a original. Um selo de origem conserva journal/recibo,
+allowlist de anexos e hashes das capas; edições posteriores pertencem ao domínio atual.
+A compatibilidade é conferida com o mesmo DDL gerado da restauração. Targets isolados
+v2 têm legitimamente schema_migrations vazio (instalação direta do esquema completo),
+sem inventar versões ou executar migração na ativação.
+
+`DatabaseService` liga um adaptador por processo. `LibraryOperationFence` drena operações
+aceitas, inclusive mutações inteiras com capas; após commit o aplicativo recarrega.
+Falhas ambíguas mantêm o bloqueio até reabrir; rejeição pré-commit mantém a origem.
+Adaptadores isolados da mesma SQLiteDBConnection compartilham AsyncMutex no registro SDK
+existente, sem compartilhar a identidade/proveniência de cada handle de runtime.
+
+O provider SAF existente recebe wrapper restrito à consulta dos tokens do SQLite ativo;
+o recovery global e mutações de mídia não são habilitados para restaurados. Exportação
+v2 usa a composição owned já existente e falha fechado quando sua proveniência não
+admite alterações estruturais. V1 segue livros/capas selecionados. Gates JS/nativos
+mantêm a ativação fora do público/Web/PWA. A prova funcional A → B → C → B → A,
+com reabertura e escrita sintética, passou pelas telas normais no Android DEV físico.
+V1/v2 foram conferidos independentemente; novo UUID conservou o bloqueio de proveniência
+v2. A original terminou ativa com banco e referências preservados. A compatibilidade
+legada da original admite user_version 0 somente com esquema/migrações compatíveis,
+sem mutá-la. Evidências e limites no [relatório 4.8](MINHAESTANTE_4_8_LIBRARY_ACTIVATION.md).
+
+### Fase 4.9 — inventário atual e contratos de anexos (10/11/2026)
+
+`CurrentLibraryCatalog` valida o catálogo atual por ownership nativo, selo de origem,
+SQLite e journal por catálogo. Novos UUIDs pertencentes a esse SQLite podem exportar;
+o inventário histórico permanece evidência de origem. A bridge SAF captura o catálogo
+e reutiliza o motor existente para importações com identidade durável de livro.
+
+Recibos internos de restauração completos não são `AttachmentLinkIntent`: sua projeção
+omite o contexto de recovery de importação, conservando os bytes históricos. Intenções
+atuais versionadas carregam identidade e ação; o formato é provado pelo `ImportSpec`
+e pelo anexo SQLite. Incompletos e divergências permanecem bloqueados. Essa correção
+passou nos testes/compilação, mas ainda não está instalada. Restauração, ativação e
+cadastro foram comprovados no aparelho; novos anexos/exportação/restauração do estado
+editado continuam pendentes. [Evidências e limites](MINHAESTANTE_4_9_MUTABLE_LIBRARY_BACKUP.md).
+
+### Fase 5.1A — leitura PDF Android de homologação
+
+`PdfReading` reutiliza repositórios/transações do catálogo do processo. Uma fila
+serial controla posição visitada, checkpoints e segmentos deliberados; abrir não
+inicia acompanhamento. `PdfReaderPlugin` usa a seleção nativa e o provider SAF
+existentes, SQL somente leitura com identidades parametrizadas e conferência de
+ownership/recibo/hash antes de abrir um descriptor somente leitura. Lease do
+provider e fence de interação duram até liberação do renderer e persistência final.
+Diálogo integrado com PdfRenderer serial e cache limitado; sem nova Activity,
+armazenamento ou dependência. Segundos planos/saída concluem segmentos; bootstrap
+reconcilia `reader_device/pages` no último checkpoint. Não altera livros nem DDL.
+Gates preservam público/PWA. [Implementação, verificação e pendência física](MINHAESTANTE_5_1A_PDF_READER.md).
+
+Correção de renderização em 07/12: `PdfPageRenderBudget` dimensiona o conjunto de
+páginas visíveis para caber no cache existente de 12 MiB, mantendo também o limite
+por bitmap. Antes, duas imagens individualmente válidas podiam expulsar uma à
+outra e disparar renderização contínua. O cache por página conserva a imagem
+durante zoom, filtra publicações desatualizadas e limita a uma solicitação pendente
+na fila existente. Sem alteração de persistência ou acesso ao documento. Cinco
+regressões puras JVM verificam o orçamento e a pressão de cache; a eliminação visual
+do flicker continua pendente de confirmação física.
+
+### Fase 5.1B — acompanhamento durável e leitura EPUB
+
+O briefing de 07/12 confirma o PDF anterior, inclusive o flicker, validado pelo
+usuário. `ReadingTrackingService` passa a representar a decisão explícita de
+acompanhar: extensão aditiva opcional `reading_tracking`, única por book_id, com
+formato/anexo/progresso. Leituras não criam acompanhamento. Posição e checkpoint
+do vínculo correspondente são gravados na mesma transação existente. Atualização
+manual, troca e parada registram eventos históricos completed, sem ocupar a sessão
+manual ativa ou manter sessão técnica longa. Reconciliação reader_device/pages
+fica restrita ao legado 5.1A. Não há alteração silenciosa de status ou modalidades.
+
+Lendo, ficha e carrossel da Home usam a mesma fonte. Backup v2 admite tracking
+opcional; leitura dos v2 anteriores, ausência/vazio e fingerprints antigos são
+preservados. O executor/recibo existente remapeia os vínculos na transação comum;
+a comparação nativa aceita ausência da extensão em catálogos antigos e verifica
+o DDL quando presente. Não há novo executor, journal ou conexão de escrita.
+
+`NativeReaderAccess` compartilha a validação SAF anteriormente exclusiva do PDF.
+EPUB é copiado/verificado em temporário privado limitado, nunca sobrescreve a
+origem. WebView nova sem Capacitor/JavascriptInterface recebe somente shell
+confiável empacotado e recursos locais sob origem virtual com nonce. Conteúdo
+sanitizado, sandbox sem scripts, CSP e interceptação fechada limitam o livro;
+CFI/capítulo são consultados por evaluateJavascript, sem dar APIs nativas ao EPUB.
+Fila serial JS limita checkpoints e recusa revisão/anexo/catálogo divergentes.
+Fonte/layout conservam âncora CFI, sem usar telas como páginas/percentual.
+
+Implementação gated para Android DEV/homologação; público/PWA sem novo leitor ou
+controles. Testes desktop/JVM e Chrome isolado não substituem prova Android.
+Após autorização específica, APK 5.1B gerado/auditado e instalado como atualização
+da homologação, mesma versão/assinatura, com abertura e hash instalado conferidos.
+Pacote principal e data original da homologação preservados. A aceitação funcional
+física continua pendente; instalação não comprova WebView/SAF/SQLite.
+[Decisões, limites e verificação](MINHAESTANTE_5_1B_LENDO_EPUB.md).
+
+**Continuação física de 10/12:** na homologação instalada, os controles normais
+comprovaram atualização/parada/reinclusão física com histórico preservado,
+independência entre abrir PDF e acompanhar, posição/card PDF em 7/12 após abertura
+COLD e retomada, além de sumário/aparência/retomada visual de EPUB. Somente registros
+sintéticos preexistentes foram usados. Não houve SQL externo, mudança funcional ou
+nova instalação. Os 51 arquivos Web e quatro do shell no APK são idênticos aos
+bundles reconstruídos do workspace; o hash global do APK difere do registro anterior,
+sem causa estabelecida ou comparação do bytecode nativo. A criação da extensão em
+catálogo Android anterior sem tracking, interrupções/concorrência, CFI/hash
+independentes, inclusão inicial EPUB e isolamento na troca de catálogo continuam
+sem prova nesta execução. Sem nova conclusão contínua sobre flicker.
+[Evidência e estado final](MINHAESTANTE_5_1B_LENDO_EPUB.md#continuação-no-aparelho--10122026).
+
+**Complemento físico de 10/12:** inclusão explícita EPUB, abertura independente,
+CFI exata na ficha antes/depois da fonte e integridade nativa SHA/tamanho antes/depois
+foram exercitadas. Interrupções com leitores abertos, após a janela de checkpoint,
+conservaram PDF 8/12 e EPUB capítulo 2, com retomada pelos cards após abertura COLD.
+Não são ensaios durante commit. Vídeo Android de zoom/navegação PDF analisado em
+136 quadros não mostrou ciclo persistente de renderização; transição branca breve
+ao carregar página nova foi registrada, sem afirmar ausência absoluta de flicker.
+DDL em catálogo anterior sem tracking, concorrência/rollback, isolamento na troca,
+hash externo independente e campanha ampla de renderização continuam sem prova.
+Nenhuma mudança funcional ou instalação neste complemento.
+[Evidências atualizadas](MINHAESTANTE_5_1B_LENDO_EPUB.md#complemento-físico-após-retorno-do-usuário--10122026).
+
+**Encerramento funcional em 10/12:** o usuário considera essas evidências
+suficientes para encerrar a 5.1B. Os limites de cobertura registrados não são
+novos defeitos nem justificam outra campanha de leitores. O hash do APK observado
+confere com o relatório de instalação v3 de 09/12, embora difira do outro registro
+5.1B dessa data; não foi comparado bytecode nativo.
+
+### Backup Híbrido v3 — consolidação funcional
+
+O fluxo normal oferece somente v3: uma pasta SAF exclusiva contém `dados.zip`
+(livros/capas/manifesto/leitura) e `arquivos/ebooks|audiolivros` opcionais, com
+marcador `backup-completo.json` apenas após readback. Checkboxes iniciam desmarcados;
+acompanhamento físico, posições, sessões e histórico são dados obrigatórios.
+Metadados de mídia omitida permanecem portáteis, sem arquivo disponível fictício.
+Codecs v1/v2 internos são preservados; conversão externa futura usa o contrato
+documentado, sem novo conversor nesta entrega.
+
+Reutiliza planner, executor, recibo SQL, journals, locks e leases existentes.
+Restauração cria catálogo isolado, sem merge/replace e sem dependência permanente
+da pasta de origem. Cancelamento aguarda escritores; consulta commit antes de
+limpar somente recursos exclusivos comprovados. Com commit, reconcilia e preserva.
+Bootstrap descobre operações incompletas da instalação e encerra quando seguro,
+sem replay ou controles de retomada/revisão. Ownership ou resultado incerto mantém
+o bloqueio e os dados; não há limpeza global.
+
+Mídias externas usam buffers de 64 KiB, até 8 GiB por arquivo e 64 GiB de conjunto;
+o limite de 101 MiB continua restrito aos dados/capas descompactados do ZIP
+(ZIP até 104 MiB). Isso descreve os limites do código, não prova física multigiB.
+Produção/Web/PWA continuam sem transporte v3 habilitado.
+[Contrato, testes e validação física atual](MINHAESTANTE_BACKUP_V3.md).
+
+**Consolidação física em 10/12:** revisão autorizada gerada/auditada e instalada
+somente na homologação, mesma versão/certificado. Ciclo v3 sintético concluído:
+dados.zip e mídias relidos externamente com CRC/SHA conferidos; nova biblioteca 4
+verificada, ativada, conservada após abertura COLD e retorno à anterior 2.
+Três acompanhamentos, duas posições, sete sessões e seis progressos preservados.
+Home cancelou uma tentativa na preparação; seu diretório exclusivo foi removido,
+o conjunto concluído permaneceu idêntico e outra operação abriu o SAF sem bloqueio.
+Não se interrompeu SQL/cópia grande no aparelho ou inventariou cache privado.
+
+Correções locais: preparação medida soma JS/nativa e informa total/seleção/
+processamento com rótulos; inputs SAF da inspeção entram no registro existente
+de cancelamento e só saem após close confirmado (falha é memorizada mesmo
+em pedidos posteriores de close); bootstrap também remove staging
+privado comprovado de exportações v3 terminais, cobrindo morte após recibo final.
+Recursos SAF concluídos e journals permanecem. Sem SQL/DDL novo ou nova arquitetura.
+19 Vitest e 18 JVM aprovados (dois ignorados), TypeScript, compilações, bundles e
+isolamento público aprovados. Métricas físicas e limites no relatório v3; os tetos
+multigiB descrevem o código, não uma campanha SAF multigiB concluída.

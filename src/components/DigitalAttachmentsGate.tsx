@@ -6,7 +6,7 @@ import { attachmentsDevBuild, attachmentsDevEnabled } from '../services/storage/
 const DevelopmentSection = attachmentsDevBuild ? lazy(() => import('./DigitalAttachmentsSection')) : null;
 
 /** Public bundles have no UI entry; native debug additionally requires the plugin's DEV gate. */
-export function DigitalAttachmentsGate(props: { book: Book; palette: WoodPalette }) {
+export function DigitalAttachmentsGate(props: { book: Book; palette: WoodPalette; onChanged?:()=>void }) {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let active = true;

@@ -1,3 +1,4 @@
+import type {ReadingTracking} from '../../reader/ReadingTracking';
 import type { AttachmentFormat, BookAttachment, ReaderPosition, ReadingProgress, ReadingSession } from '../../../types/digitalMedia';
 import type { FileIntegrity, StoredDigitalFile } from '../digital/contracts';
 
@@ -56,8 +57,12 @@ export interface BackupV2Manifest {
   /** Required, empty when there were no failures. Category opt-outs need no second acknowledgement. */
   readonly acknowledgedOmissions: readonly string[];
 }
+/** New folder format. Shares portable records, never a legacy import dispatcher. */
+export interface HybridManifest extends Omit<BackupV2Manifest,'backupVersion'> { readonly formatVersion: 3 }
+export type PortableBackupManifest = BackupV2Manifest | HybridManifest;
 
 export interface BackupReadingData {
+  readonly tracking?: readonly (Omit<ReadingTracking,'bookId'> & {readonly bookUuid:string})[];
   readonly readerPositions: readonly ReaderPosition[];
   readonly sessions: readonly (Omit<ReadingSession, 'bookId'> & { readonly bookUuid: string })[];
   readonly progress: readonly ReadingProgress[];
@@ -66,7 +71,7 @@ export type BackupErrorCode = 'INVALID_MANIFEST' | 'UNSUPPORTED_VERSION' | 'INVA
   | 'INVALID_PATH' | 'DUPLICATE_ENTRY' | 'MISSING_ENTRY' | 'UNEXPECTED_ENTRY' | 'UNSUPPORTED_ENTRY'
   | 'INVALID_HASH' | 'INVALID_SIZE' | 'LIMIT_EXCEEDED' | 'INTEGRITY_MISMATCH' | 'ARCHIVE_INVALID'
   | 'MEDIA_UNAVAILABLE' | 'CONFLICT' | 'CAPABILITY_UNAVAILABLE' | 'INSUFFICIENT_SPACE'
-  | 'PERMISSION_REQUIRED' | 'IO_FAILED' | 'CANCELLED' | 'RECOVERY_REQUIRED';
+  | 'PERMISSION_REQUIRED' | 'IO_FAILED' | 'CANCELLED' | 'RECOVERY_REQUIRED' | 'SESSION_EXPIRED' | 'INSPECTION_CACHE_UNTRUSTED';
 export interface BackupIssue {
   readonly code: BackupErrorCode;
   /** Schema location only; never a native path, provider message or URI. */
@@ -107,7 +112,7 @@ export interface BackupSpaceEstimate {
   readonly assurance: 'estimate-only';
 }
 export interface BackupExportPlan {
-  readonly format: 'legacy' | 'v2';
+  readonly format: 'legacy' | 'v2' | 'hybrid';
   readonly options: DigitalBackupOptions;
   readonly booksCount: number;
   readonly coversCount: number;

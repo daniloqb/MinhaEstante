@@ -8,6 +8,7 @@ import { validateRestorePayloadSignature } from '../validation';
 import type { RestoreCommitReceipt,RestoreFileIntent,RestoreStaging,RestoreStagingReceipt } from './contracts';
 import { cancelled,demand,RestoreExecutionFailure } from './contracts';
 import type { StorageResult } from '../../../digital/contracts';
+import type {BackupV2RestoreInspection} from '../contracts';
 function unwrap<T>(r:StorageResult<T>):T {
   if(r.status==='success')return r.value;
   throw new RestoreExecutionFailure(r.status==='error'?r.error.code:'CANCELLED');
@@ -26,6 +27,30 @@ export async function openRestoreZipEntry(blob:Blob,path:string,signal?:AbortSig
       .catch(()=>undefined).finally(()=>zip.close().catch(()=>undefined));
     return pipe.readable;
   } catch(error) {await zip.close().catch(()=>undefined);throw error;}
+}
+/** Bounded DEV previews from a fully verified source, without filesystem extraction.
+ * At most 16 covers / 8 MiB; omitted previews do not change the restoration plan.
+ */
+export async function readRestoreCoverPreviews(source: Blob, inspection: BackupV2RestoreInspection, signal?: AbortSignal) {
+  const covers: Record<string, Blob> = {}; let budget = 8 * 1024 ** 2;
+  if (inspection.validation !== 'verified' || !inspection.manifest) return covers;
+  for (const cover of inspection.manifest.covers.slice(0, 16)) {
+    const owner = inspection.books.find(b => b.capaLocalPath === cover.archivePath);
+    if (!owner?.uuid || cover.sizeBytes > Math.min(budget, 2 * 1024 ** 2)) continue;
+    const stream = await openRestoreZipEntry(source, cover.archivePath, signal), reader = stream.getReader();
+    const chunks: Uint8Array[] = []; let bytes = 0;
+    try {
+      while (true) {
+        cancelled(signal); const chunk = await reader.read(); if (chunk.done) break;
+        bytes += chunk.value.length; demand(bytes <= cover.sizeBytes, 'SOURCE_CHANGED'); chunks.push(chunk.value);
+      }
+    } finally {await reader.cancel().catch(() => undefined); reader.releaseLock();}
+    const extension = cover.archivePath.split('.').pop(), type = extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg';
+    const blob = new Blob(chunks as BlobPart[], {type});
+    demand(bytes === cover.sizeBytes && await digestBlob(blob, signal) === cover.sha256, 'SOURCE_CHANGED');
+    covers[owner.uuid] = blob; budget -= bytes;
+  }
+  return covers;
 }
 export class WebRestoreStaging implements RestoreStaging<Blob> {
   private readonly service:DigitalFileStorageService;

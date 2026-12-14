@@ -1,3 +1,4 @@
+import { restoredCatalogActive } from '../library/activeCatalog';
 import JSZip from 'jszip';
 import { Book } from '../../types/book';
 import { bookRepository, BookRepository } from '../database/bookRepository';
@@ -69,9 +70,10 @@ export class BackupService {
    * 1. Exporta a biblioteca completa como arquivo ZIP portátil
    */
   static async exportZipBackup(
-    onProgress?: (step: string, current: number, total: number) => void
+    onProgress?: (step: string, current: number, total: number) => void,
+    repository?: BookRepository
   ): Promise<BackupResult> {
-    const repo = this.getRepo();
+    const repo = repository ?? this.getRepo();
     await repo.initialize();
     const books = await repo.getAll();
 
@@ -196,6 +198,12 @@ export class BackupService {
       throw new Error('Arquivo manifest.json corrompido ou formato JSON inválido');
     }
 
+    // A legacy restore must never consume a digital/unknown-version archive,
+    // including a v2 manifest carrying legacy-looking compatibility fields.
+    if ('backupVersion' in manifest || 'format' in manifest || manifest.version !== 1) {
+      throw new Error('UNSUPPORTED_VERSION');
+    }
+
     if (!manifest.appId || manifest.version == null) {
       throw new Error('Estrutura de manifest.json inválida');
     }
@@ -263,14 +271,23 @@ export class BackupService {
   static async restoreFromZip(
     zipInput: Blob | ArrayBuffer | string | Uint8Array,
     mode: 'replace' | 'merge' = 'replace',
-    onProgress?: (step: string, current: number, total: number) => void
+    onProgress?: (step: string, current: number, total: number) => void,
+    isolated?: {emptyRepository: BookRepository; coverNamespace: string}
   ): Promise<RestoreResult> {
     onProgress?.('Validando integridade do arquivo ZIP...', 0, 100);
 
-    const { books, coverFiles, warnings } = await this.validateAndExtractZip(zipInput);
+    let { books, coverFiles, warnings } = await this.validateAndExtractZip(zipInput);
 
-    const repo = this.getRepo();
+    if (!isolated && restoredCatalogActive()) throw new Error('UNSUPPORTED_OPERATION');
+    const repo = isolated?.emptyRepository ?? this.getRepo();
     await repo.initialize();
+    if (isolated) {
+      if (mode !== 'replace' || !/^dev-legacy-[a-f0-9-]{36}$/.test(isolated.coverNamespace) || (await repo.getAll()).length)
+        throw new Error('ISOLATION_REQUIRED');
+      const remap = new Map([...coverFiles.keys()].map(path => [path, `covers/${isolated.coverNamespace}-${path.split('/').pop()}`]));
+      coverFiles = new Map([...coverFiles].map(([path,bytes]) => [remap.get(path)!,bytes]));
+      books = books.map(book => ({...book,capaLocalPath:book.capaLocalPath ? remap.get(book.capaLocalPath) ?? null : null}));
+    }
 
     // Snapshot para rollback caso ocorra falha durante a substituição
     let previousBooksSnapshot: Book[] = [];
@@ -298,7 +315,7 @@ export class BackupService {
     onProgress?.('Aplicando dados no banco SQLite...', 60, 100);
 
     try {
-      if (mode === 'replace') {
+      if (mode === 'replace' && !isolated) {
         await repo.clearAll();
       }
 

@@ -10,6 +10,61 @@ import java.util.zip.ZipFile
 
 /** Real JVM files/ZipFile, NOT Android SAF or native SQLite evidence. All fixtures are synthetic. */
 class BackupRestoreInspectionTest {
+    @Test fun retiredMissingOwnerIsPreservedBudgetedNeverReusedAndChangesRemainBlocking()=disk{root->
+        val source=zip(root);val cacheRoot=File(root,"cache")
+        val old=BackupRestoreInspection.cache({source.inputStream()},cacheRoot,source.length(),Long.MAX_VALUE)
+        assertTrue(File(old.file.parentFile,"owner.txt").delete())
+        val bytes=old.file.readBytes()
+        val evidence=BackupRestoreInspection.retirementCandidates(cacheRoot,emptyMap()).single()
+        val retired=mapOf(evidence.directory to evidence)
+        assertNull(BackupRestoreInspection.findCached(cacheRoot,old.size to old.sha256,retired=retired))
+        val fresh=BackupRestoreInspection.cache({source.inputStream()},cacheRoot,source.length(),Long.MAX_VALUE,retired=retired)
+        assertNotEquals(old.file,fresh.file)
+        assertArrayEquals(bytes,old.file.readBytes());assertFalse(File(old.file.parentFile,"owner.txt").exists())
+        assertEquals(fresh,BackupRestoreInspection.findCached(cacheRoot,old.size to old.sha256,retired=retired))
+        old.file.appendText("changed")
+        failure("RECOVERY_REQUIRED"){BackupRestoreInspection.findCached(cacheRoot,old.size to old.sha256,retired=retired)}
+    }
+
+    @Test fun missingOwnerBlocksCacheReuseWithoutInventingPendingRestoreOrChangingFiles()=disk{root->
+        val source=zip(root);val cacheRoot=File(root,"cache")
+        val copy=BackupRestoreInspection.cache({source.inputStream()},cacheRoot,source.length(),Long.MAX_VALUE)
+        assertTrue(File(copy.file.parentFile,"owner.txt").delete()) // Simulated lost marker only in this test's temporary directory.
+        val before=copy.file.readBytes()
+        try{BackupRestoreInspection.findCached(cacheRoot,Pair(copy.size,copy.sha256));fail("Expected protected cache")}
+        catch(e:BackupRestoreInspection.Failure){
+            assertEquals(BackupRestoreInspection.CacheCondition.OWNER_MISSING,e.cacheCondition)
+            assertEquals("INSPECTION_CACHE_UNTRUSTED",e.inspectionCode)
+        }
+        assertArrayEquals(before,copy.file.readBytes());assertTrue(copy.file.parentFile.isDirectory)
+        assertEquals("RECOVERY_REQUIRED",BackupRestoreInspection.Failure("RECOVERY_REQUIRED").inspectionCode)
+    }
+    @Test fun revalidationReusesOnlyAnOwnedSnapshotMatchingTheCurrentSourceAndRetainsEveryFile()=disk{root->
+        val source=zip(root);val cacheRoot=File(root,"cache")
+        val copy=BackupRestoreInspection.cache({source.inputStream()},cacheRoot,source.length(),Long.MAX_VALUE)
+        val before=cacheRoot.walkTopDown().filter{it.isFile}.associate{it.relativeTo(cacheRoot).path to it.readBytes().toList()}
+        repeat(8) {
+            val current=source.inputStream().use{BackupRestoreInspection.fingerprint(it,source.length())}
+            assertEquals(copy,BackupRestoreInspection.findCached(cacheRoot,current))
+        }
+        assertEquals(before,cacheRoot.walkTopDown().filter{it.isFile}.associate{it.relativeTo(cacheRoot).path to it.readBytes().toList()})
+        assertNull(BackupRestoreInspection.findCached(cacheRoot,Pair(copy.size,"a".repeat(64))))
+        source.appendText("changed")
+        val changed=source.inputStream().use{BackupRestoreInspection.fingerprint(it,source.length())}
+        assertNull(BackupRestoreInspection.findCached(cacheRoot,changed))
+        failure("LIMIT_EXCEEDED"){source.inputStream().use{BackupRestoreInspection.fingerprint(it,copy.size)}}
+        failure("CANCELLED"){source.inputStream().use{BackupRestoreInspection.fingerprint(it,source.length(),{true})}}
+        File(copy.file.parentFile,"owner.txt").writeText("foreign")
+        failure("RECOVERY_REQUIRED"){BackupRestoreInspection.findCached(cacheRoot,Pair(copy.size,copy.sha256))}
+    }
+    @Test fun cacheStopsWhenFreeSpaceDropsAndRetainsItsPartial()=disk{root->
+        var checks=0
+        failure("INSUFFICIENT_SPACE"){BackupRestoreInspection.cache({ByteArrayInputStream(ByteArray(2*1024*1024))},
+            File(root,"cache"),2L*1024*1024,Long.MAX_VALUE,{false},{if(++checks==1)Long.MAX_VALUE else 0L})}
+        val operation=File(root,"cache").listFiles()!!.single()
+        assertTrue(File(operation,"owner.txt").isFile)
+        assertTrue(File(operation,"source.zip").length() in 1 until 2L*1024*1024)
+    }
     private fun disk(work:(File)->Unit) {val root=Files.createTempDirectory("restore-inspection-jvm-synthetic-").toFile();try{work(root)}finally{root.deleteRecursively()}}
     private fun zip(root:File,stored:Boolean=true):File {
         val values=listOf("manifest.json" to "{\"backupVersion\":2}","books.json" to "[]","reading.json" to "{}","media/ebooks/synthetic.pdf" to "%PDF-1.4\nSynthetic\n%%EOF")
@@ -25,6 +80,19 @@ class BackupRestoreInspectionTest {
         assertEquals(4,result.entries.size);assertTrue(result.complete);assertEquals("[]",result.json["books.json"]);assertArrayEquals(before,f.readBytes())}
     @Test fun readsDeflateDescriptors()=disk{root->assertEquals(4,BackupRestoreInspection.inspect(zip(root,false)).entries.size)}
     @Test fun preliminaryDoesNotReadMedia()=disk{root->val result=BackupRestoreInspection.inspect(zip(root),false);assertFalse(result.complete);assertEquals(3,result.entries.size)}
+    @Test fun progressCountsOnlyVerifiedEntriesAndObservedBytes()=disk{root->
+        val events=mutableListOf<Triple<Long,Int,Int>>()
+        val result=BackupRestoreInspection.inspectProgress(zip(root),true,{false}) {bytes,files,total->events.add(Triple(bytes,files,total))}
+        assertEquals(listOf(1,2,3,4),events.map{it.second})
+        assertTrue(events.all{it.third==4})
+        assertEquals(result.entries.sumOf{it.size},events.last().first)
+        assertTrue(events.zipWithNext().all{(a,b)->a.first<=b.first})
+    }
+    @Test fun cancellationFromProgressStopsBeforeNextEntryWithoutChangingSource()=disk{root->
+        val file=zip(root);val before=file.readBytes();var stop=false;var acknowledged=0
+        failure("CANCELLED"){BackupRestoreInspection.inspectProgress(file,true,{stop}) {_,files,_->acknowledged=files;stop=true}}
+        assertEquals(1,acknowledged);assertArrayEquals(before,file.readBytes())
+    }
     @Test fun rejectsTruncation()=disk{root->val f=zip(root);RandomAccessFile(f,"rw").use{it.setLength(it.length()-12)};failure("ARCHIVE_INVALID"){BackupRestoreInspection.inspect(f)}}
     @Test fun rejectsBadCentralOffset()=disk{root->val f=zip(root);RandomAccessFile(f,"rw").use{it.seek(it.length()-6);put32(it,1)};failure("ARCHIVE_INVALID"){BackupRestoreInspection.inspect(f)}}
     @Test fun rejectsRawTraversal()=disk{root->val f=zip(root);central(f){r,p->r.seek(p+46);r.write("../ifest.json".toByteArray())};failure("INVALID_PATH"){BackupRestoreInspection.inspect(f)}}

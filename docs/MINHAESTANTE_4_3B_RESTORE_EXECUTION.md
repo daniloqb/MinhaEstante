@@ -321,3 +321,22 @@ Android requer primeiro a decisão do banco/recibo isolado e composição nativa
 mantendo a instalação existente intacta. Merge/replace dependem de política própria;
 não podem ser introduzidos como recovery. Publicação continua bloqueada pelo histórico
 privado. Não houve saneamento de histórico, commit, push ou release.
+
+## 16. Continuidade Android — Fase 4.3B.1 (02/11/2026)
+
+A composição Android sintética foi implementada na variante separada
+`com.booknookapp.restoretest`, sem migrar ou usar `com.booknookapp.dev`. O banco novo
+recebe o esquema bibliográfico e o recibo atômico exato antes da abertura Capacitor.
+ZIP/cache/ZipFile alimentam o motor SAF existente; capas usam `Directory.Data/covers`;
+domínio e recibo entram na mesma transação curta.
+
+Journal coordenador, lock nativo, cancelamento, readback e recovery sem replay foram
+ligados ao executor. Espaço SAF desconhecido permanece explícito; somente o pacote
+sintético aceita tentativa consentida de até 8 MiB/16 arquivos. Detalhes e evidências:
+[MINHAESTANTE_4_3B1_ANDROID_RESTORE_EXECUTION.md](MINHAESTANTE_4_3B1_ANDROID_RESTORE_EXECUTION.md).
+
+Validação final: 1.034 Vitest, 96 JVM, 3/3 instrumentados no Android real e Chrome
+Web 34/34. EPUB/PDF/MP3, capa e histórico foram confirmados; reabertura/recovery foram
+idempotentes, e duas execuções concorrentes produziram um único commit. UNKNOWN_SPACE
+continuou explícito. ENOSPC físico, perda de energia, outros SAF e M4A/M4B reproduzíveis
+continuam pendentes.

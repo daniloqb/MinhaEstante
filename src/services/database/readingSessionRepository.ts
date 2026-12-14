@@ -91,6 +91,16 @@ export class ReadingSessionRepository implements IReadingSessionRepository {
     return row;
   }
 
+  /** A completed manual/terminal event. Does not take over any independently active session. */
+  async recordCompleted(bookId:number):Promise<ReadingSession> {
+    await this.initialize();
+    const now=Date.now();
+    const row:ReadingSession={id:crypto.randomUUID(),bookId,status:'completed',startedAt:now,completedAt:now,abandonedAt:null,updatedAt:now};
+    await this.db.execute(`INSERT INTO reading_sessions (id,book_id,status,started_at,completed_at,abandoned_at,updated_at)
+      VALUES (?,?,?,?,?,?,?);`,[row.id,row.bookId,row.status,row.startedAt,row.completedAt,row.abandonedAt,row.updatedAt]);
+    return row;
+  }
+
   async getActiveSession(bookId: number): Promise<ReadingSession | null> {
     await this.initialize();
     const rows = await this.db.query<DbReadingSessionRow>(

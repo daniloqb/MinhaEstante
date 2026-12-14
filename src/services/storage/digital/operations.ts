@@ -30,6 +30,8 @@ export interface StorageOperationSnapshot {
   readonly errorCode?: string;
   readonly stored?: StoredDigitalFile;
   readonly linkContext?: AttachmentLinkIntent;
+  readonly ownerBookId?: number;
+  readonly ownerBookUuid?: string;
 }
 export interface IDigitalStorageJournal {
   listOperations(): Promise<StorageResult<readonly StorageOperationSnapshot[]>>;
@@ -65,7 +67,9 @@ export function normalizeOperation(value: unknown): StorageOperationSnapshot {
   for (const n of [v.bytesProcessed, v.createdAt, v.updatedAt]) requireStorage(Number.isSafeInteger(n) && n >= 0, 'RECOVERY_REQUIRED');
   const stored = v.stored === undefined ? undefined : normalizeStoredFile(v.stored);
   requireStorage(!stored || stored.operationId === v.operationId, 'RECOVERY_REQUIRED');
-  return { operationId: nonempty(v.operationId), state: v.state, type: v.type, format: nonempty(v.format),
+  requireStorage(v.ownerBookId === undefined || Number.isSafeInteger(v.ownerBookId) && v.ownerBookId > 0, 'RECOVERY_REQUIRED');
+  requireStorage((v.ownerBookId === undefined) === (v.ownerBookUuid === undefined), 'RECOVERY_REQUIRED');
+  return { ...(v.ownerBookId === undefined ? {} : {ownerBookId: v.ownerBookId, ownerBookUuid: nonempty(v.ownerBookUuid)}), operationId: nonempty(v.operationId), state: v.state, type: v.type, format: nonempty(v.format),
     bytesProcessed: v.bytesProcessed, createdAt: v.createdAt, updatedAt: v.updatedAt,
     stored, linkContext: v.linkContext === undefined ? undefined : normalizeLinkIntent(v.linkContext),
     errorCode: v.errorCode ? normalizeStorageError({ code: v.errorCode }).code : undefined };

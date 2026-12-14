@@ -12,6 +12,7 @@ android {
         versionCode 31
         versionName "2.0-31"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField 'boolean', 'BACKUP_ENABLED', 'false'
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -38,8 +39,23 @@ android {
     }
     buildTypes {
         debug {
+            buildConfigField 'boolean', 'BACKUP_ENABLED', 'true'
             applicationIdSuffix '.dev'
             resValue 'string', 'app_name', 'MinhaEstante DEV'
+        }
+        restoreDebug {
+            initWith debug
+            applicationIdSuffix '.restoretest'
+            matchingFallbacks = ['debug']
+            resValue 'string', 'app_name', 'MinhaEstante Restore TEST'
+        }
+        homologation {
+            initWith debug
+            debuggable false
+            applicationIdSuffix '.homolog'
+            matchingFallbacks = ['release']
+            buildConfigField 'boolean', 'BACKUP_ENABLED', 'true'
+            resValue 'string', 'app_name', 'MinhaEstante Homologação'
         }
         release {
             def releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "booknook-release-key.jks"
@@ -51,9 +67,38 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    sourceSets.restoreDebug.java.srcDir('src/debug/java')
+    // Functional backup contracts are shared; the diagnostic Activity stays in src/debug.
+    ['debug', 'restoreDebug', 'homologation'].each { variant ->
+        sourceSets[variant].java.srcDir('src/backup/java')
+    }
+    sourceSets.homologation.assets.setSrcDirs([])
+    if (gradle.startParameter.taskNames.any { it.contains('Homologation') } && !project.hasProperty('backupHomologationAssets')) {
+        throw new GradleException('homologation requires the normal app bundle prepared by build_android_homologation.sh')
+    }
+    if (project.hasProperty('backupHomologationAssets')) {
+        if (!gradle.startParameter.taskNames.every { it.contains('Homologation') }) {
+            throw new GradleException('backupHomologationAssets requires explicit Homologation tasks')
+        }
+        sourceSets.main.assets.setSrcDirs([])
+        sourceSets.homologation.assets.srcDir(project.property('backupHomologationAssets'))
+    }
+    // This variant must NEVER package the ordinary application/public assets.
+    sourceSets.restoreDebug.assets.setSrcDirs([])
+    if (gradle.startParameter.taskNames.any { it.contains('RestoreDebug') } && !project.hasProperty('restoreSyntheticAssets')) {
+        throw new GradleException('restoreDebug requires an explicitly prepared synthetic diagnostic bundle')
+    }
+    if (project.hasProperty('restoreSyntheticAssets')) {
+        testBuildType 'restoreDebug'
+        if (!gradle.startParameter.taskNames.every { it.contains('RestoreDebug') }) {
+            throw new GradleException('restoreSyntheticAssets requires explicit RestoreDebug tasks')
+        }
+        sourceSets.main.assets.setSrcDirs([])
+        sourceSets.restoreDebug.assets.srcDir(project.property('restoreSyntheticAssets'))
+    }
     // Isolated diagnostic bundle: exclude ALL ordinary app assets, including personal fixtures.
     if (project.hasProperty('digitalDiagnosticAssets')) {
-        if (!gradle.startParameter.taskNames.every { it.endsWith('Debug') || it.contains('DebugUnitTest') || it.contains('DebugKotlin') }) {
+        if (!gradle.startParameter.taskNames.every { it.endsWith('Debug') || it.contains('DebugUnitTest') || it.contains('DebugKotlin') || it.contains('DebugJavaWithJavac') }) {
             throw new GradleException('digitalDiagnosticAssets requires explicit debug tasks')
         }
         sourceSets.main.assets.setSrcDirs([])

@@ -1,7 +1,7 @@
 import { getExpectedLocationTypeForFormat, isValidAttachmentTypeAndFormat, isValidReaderLocation, isValidReadingProgress } from '../../../types/digitalMedia';
 import type { AttachmentFormat, AttachmentType, ProgressUnit, ReaderLocationType } from '../../../types/digitalMedia';
 import { BACKUP_V2_FORMAT, DEFAULT_BACKUP_LIMITS } from './contracts';
-import type { BackupArchiveEntry, BackupArchiveFile, BackupErrorCode, BackupIntegrityObservation, BackupMediaEntry, BackupReadingData, BackupV2Manifest, BackupValidationLimits, BackupValidationResult } from './contracts';
+import type { BackupArchiveEntry, BackupArchiveFile, BackupErrorCode, BackupIntegrityObservation, BackupMediaEntry, BackupReadingData, BackupV2Manifest, BackupValidationLimits, BackupValidationResult, HybridManifest, PortableBackupManifest } from './contracts';
 
 class InvalidBackup extends Error {
   constructor(readonly code: BackupErrorCode, readonly at: string) { super(code); }
@@ -54,6 +54,11 @@ export function backupMediaPath(idValue: string, type: AttachmentType, format: A
   requireValue(isValidAttachmentTypeAndFormat(type, format), 'INVALID_MANIFEST', 'media.format');
   return `media/${type === 'ebook' ? 'ebooks' : 'audiobooks'}/${idValue}.${format}`;
 }
+export function hybridMediaPath(idValue:string,type:AttachmentType,format:AttachmentFormat,sha256?:string) {
+  id(idValue,'media.id');requireValue(isValidAttachmentTypeAndFormat(type,format),'INVALID_MANIFEST','media.format');
+  hash(sha256,'media.sha256');
+  return `arquivos/${type==='ebook'?'ebooks':'audiolivros'}/${sha256}.${format}`;
+}
 function archiveFile(value: unknown, at: string, limits: BackupValidationLimits) {
   const file = object(value, at);
   requireValue(isSafeBackupPath(file.archivePath, limits.maxPathDepth), 'INVALID_PATH', at);
@@ -85,12 +90,19 @@ export function identifyBackupManifest(value: unknown): BackupValidationResult<'
 
 /** Requires actual bibliographic UUIDs from books.json, not IDs invented from media entries. */
 export function validateBackupV2Manifest(value: unknown, bookUuids: readonly string[], limits = DEFAULT_BACKUP_LIMITS): BackupValidationResult<BackupV2Manifest> {
+  return validatePortableManifest(value,bookUuids,limits,false) as BackupValidationResult<BackupV2Manifest>;
+}
+export function validateHybridManifest(value:unknown,bookUuids:readonly string[],limits=DEFAULT_BACKUP_LIMITS):BackupValidationResult<HybridManifest> {
+  return validatePortableManifest(value,bookUuids,limits,true) as BackupValidationResult<HybridManifest>;
+}
+function validatePortableManifest(value:unknown, bookUuids:readonly string[],limits:BackupValidationLimits,hybrid:boolean):BackupValidationResult<PortableBackupManifest> {
   return checked(() => {
     limitsValid(limits);
     const v = object(value, 'manifest');
-    requireValue(v.backupVersion !== undefined, 'INVALID_MANIFEST', 'backupVersion');
-    requireValue(v.backupVersion === 2, 'UNSUPPORTED_VERSION', 'backupVersion');
-    keys(v, ['format', 'backupVersion', 'backupId', 'createdAt', 'appVersion', 'options', 'counts', 'bibliography', 'reading', 'covers', 'media', 'acknowledgedOmissions'], 'manifest');
+    const versionKey = hybrid ? 'formatVersion' : 'backupVersion';
+    if (!hybrid) requireValue(v.backupVersion !== undefined, 'INVALID_MANIFEST', versionKey);
+    requireValue(v[versionKey] === (hybrid ? 3 : 2), 'UNSUPPORTED_VERSION', versionKey);
+    keys(v, ['format', hybrid ? 'formatVersion' : 'backupVersion', 'backupId', 'createdAt', 'appVersion', 'options', 'counts', 'bibliography', 'reading', 'covers', 'media', 'acknowledgedOmissions'], 'manifest');
     requireValue(v.format === BACKUP_V2_FORMAT, 'INVALID_MANIFEST', 'format');
     id(v.backupId, 'backupId');
     requireValue(typeof v.createdAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(v.createdAt)
@@ -99,7 +111,7 @@ export function validateBackupV2Manifest(value: unknown, bookUuids: readonly str
     requireValue(v.appVersion === undefined || (typeof v.appVersion === 'string' && /^[a-zA-Z0-9.+_-]{1,64}$/.test(v.appVersion)), 'INVALID_MANIFEST', 'appVersion');
     const options = object(v.options, 'options'); keys(options, ['includeEbooks', 'includeAudiobooks'], 'options');
     requireValue(typeof options.includeEbooks === 'boolean' && typeof options.includeAudiobooks === 'boolean', 'INVALID_MANIFEST', 'options');
-    requireValue(options.includeEbooks || options.includeAudiobooks, 'INVALID_MANIFEST', 'options');
+    requireValue(hybrid || options.includeEbooks || options.includeAudiobooks, 'INVALID_MANIFEST', 'options');
     const counts = object(v.counts, 'counts');
     const countKeys = ['books', 'covers', 'eligibleMedia', 'includedMedia', 'omittedMedia', 'unavailableMedia'];
     keys(counts, countKeys, 'counts'); countKeys.forEach(key => integer(counts[key], 'counts'));
@@ -136,12 +148,12 @@ export function validateBackupV2Manifest(value: unknown, bookUuids: readonly str
         requireValue(selected, 'INVALID_MANIFEST', 'media.state');
         archiveFile(media, 'media', limits);
         requireValue((media.sizeBytes as number) > 0, 'INVALID_SIZE', 'media.sizeBytes');
-        requireValue(media.archivePath === backupMediaPath(media.id as string, media.type as AttachmentType, media.format as AttachmentFormat), 'INVALID_PATH', 'media.archivePath');
+        requireValue(media.archivePath === (hybrid ? hybridMediaPath(media.id as string,media.type as AttachmentType,media.format as AttachmentFormat,media.sha256 as string) : backupMediaPath(media.id as string, media.type as AttachmentType, media.format as AttachmentFormat)), 'INVALID_PATH', 'media.archivePath');
         files.push(media); included++;
       } else {
         requireValue(media.state === 'omitted', 'INVALID_MANIFEST', 'media.state');
         requireValue(selected ? failureReasons.includes(media.reason as string) : media.reason === 'category-not-selected', 'INVALID_MANIFEST', 'media.reason');
-        if (selected) failures.push(media.id as string);
+        if (selected) { requireValue(!hybrid,'MEDIA_UNAVAILABLE','media.state');failures.push(media.id as string); }
       }
     }
     unique(ids, 'media.id'); unique(slots, 'media.slot');
@@ -151,10 +163,14 @@ export function validateBackupV2Manifest(value: unknown, bookUuids: readonly str
     requireValue(acknowledgements.length === failures.length && failures.every(value => acknowledgements.includes(value)), 'MEDIA_UNAVAILABLE', 'acknowledgedOmissions');
     requireValue(counts.covers === v.covers.length && counts.eligibleMedia === v.media.length && counts.includedMedia === included
       && counts.omittedMedia === v.media.length - included && counts.unavailableMedia === failures.length, 'INVALID_MANIFEST', 'counts');
-    unique(files.map(file => (file.archivePath as string).toLowerCase()), 'archivePath');
+    if(hybrid) {
+      const paths=new Map<string,Record<string,unknown>>();
+      for(const f of files){const path=(f.archivePath as string).toLowerCase(),prior=paths.get(path);
+        requireValue(!prior || path.startsWith('arquivos/')&&prior.sizeBytes===f.sizeBytes&&prior.sha256===f.sha256,'DUPLICATE_ENTRY','archivePath');paths.set(path,f);}
+    } else unique(files.map(file => (file.archivePath as string).toLowerCase()), 'archivePath');
     let total = 0;
     for (const file of files) { total += file.sizeBytes as number; requireValue(Number.isSafeInteger(total) && total <= limits.maxTotalBytes, 'LIMIT_EXCEEDED', 'totalBytes'); }
-    return value as BackupV2Manifest;
+    return value as PortableBackupManifest;
   });
 }
 
@@ -168,12 +184,12 @@ export function parseBackupV2Manifest(text: string, bookUuids: readonly string[]
   return parsed.valid ? validateBackupV2Manifest(parsed.value, bookUuids, limits) : parsed;
 }
 
-export function backupManifestFiles(manifest: BackupV2Manifest): readonly BackupArchiveFile[] {
+export function backupManifestFiles(manifest: PortableBackupManifest): readonly BackupArchiveFile[] {
   return [manifest.bibliography, manifest.reading, ...manifest.covers,
     ...manifest.media.filter((media): media is BackupMediaEntry & BackupArchiveFile => media.state === 'included')];
 }
 /** Pure metadata walk; iterable can be fed by a future bounded central-directory reader. */
-export function validateBackupArchiveEntries(manifest: BackupV2Manifest, entries: Iterable<BackupArchiveEntry>, limits = DEFAULT_BACKUP_LIMITS): BackupValidationResult<true> {
+export function validateBackupArchiveEntries(manifest: PortableBackupManifest, entries: Iterable<BackupArchiveEntry>, limits = DEFAULT_BACKUP_LIMITS): BackupValidationResult<true> {
   return checked(() => {
     limitsValid(limits);
     const expected = new Map(backupManifestFiles(manifest).map(file => [file.archivePath, file.sizeBytes]));
@@ -225,13 +241,13 @@ export function validateBackupFileIntegrity(expected: BackupArchiveFile, actual:
   });
 }
 
-export function validateBackupReadingData(value: unknown, manifest: BackupV2Manifest, bookUuids: readonly string[], limits = DEFAULT_BACKUP_LIMITS): BackupValidationResult<BackupReadingData> {
+export function validateBackupReadingData(value: unknown, manifest: PortableBackupManifest, bookUuids: readonly string[], limits = DEFAULT_BACKUP_LIMITS): BackupValidationResult<BackupReadingData> {
   return checked(() => {
     limitsValid(limits);
-    const v = object(value, 'reading'); keys(v, ['readerPositions', 'sessions', 'progress'], 'reading');
+    const v = object(value, 'reading'); keys(v, ['readerPositions', 'sessions', 'progress', 'tracking'], 'reading');
     requireValue(Array.isArray(v.readerPositions) && Array.isArray(v.sessions) && Array.isArray(v.progress), 'INVALID_MANIFEST', 'reading');
     requireValue(v.readerPositions.length + v.sessions.length + v.progress.length <= limits.maxEntries, 'LIMIT_EXCEEDED', 'reading');
-    const media = new Map(manifest.media.filter(file => file.state === 'included').map(file => [file.id, file]));
+    const media = new Map(manifest.media.filter(file => 'formatVersion' in manifest || file.state === 'included').map(file => [file.id, file]));
     const positionIds: string[] = [], attachmentIds: string[] = [], sessionIds: string[] = [], active: string[] = [], progressIds: string[] = [], progressSessions: string[] = [];
     for (const raw of v.readerPositions) {
       const p = object(raw, 'positions'); keys(p, ['id', 'attachmentId', 'locationType', 'location', 'updatedAt'], 'positions');
@@ -262,6 +278,29 @@ export function validateBackupReadingData(value: unknown, manifest: BackupV2Mani
         && Number.isFinite(p.currentValue) && (p.totalValue == null || Number.isFinite(p.totalValue))
         && isValidReadingProgress(p.unit as ProgressUnit, p.currentValue as number, p.totalValue as number | null | undefined), 'INVALID_MANIFEST', 'progress.value');
       progressIds.push(p.id as string); progressSessions.push(p.sessionId as string);
+    }
+    if(v.tracking!==undefined) {
+      requireValue(Array.isArray(v.tracking)&&v.tracking.length+v.readerPositions.length+v.sessions.length+v.progress.length<=limits.maxEntries,'LIMIT_EXCEEDED','tracking');
+      const ids:string[]=[],books:string[]=[];
+      for(const raw of v.tracking) {
+        const r=object(raw,'tracking');keys(r,['id','bookUuid','format','attachmentId','currentValue','totalValue','chapter','createdAt','updatedAt'],'tracking');
+        id(r.id,'tracking.id');id(r.bookUuid,'tracking.bookUuid');
+        requireValue(bookUuids.includes(r.bookUuid as string)&&['fisico','pdf','epub','audio'].includes(r.format as string),'INVALID_REFERENCE','tracking');
+        integer(r.createdAt,'tracking.createdAt');integer(r.updatedAt,'tracking.updatedAt');requireValue(r.updatedAt>=r.createdAt,'INVALID_MANIFEST','tracking.dates');
+        requireValue(r.chapter===null||typeof r.chapter==='string'&&r.chapter.length<=500&&!/[\x00-\x1f]/.test(r.chapter),'INVALID_MANIFEST','tracking.chapter');
+        requireValue(r.currentValue===null||typeof r.currentValue==='number'&&Number.isFinite(r.currentValue)&&r.currentValue>=0,'INVALID_MANIFEST','tracking.currentValue');
+        requireValue(r.totalValue===null||typeof r.totalValue==='number'&&Number.isFinite(r.totalValue)&&r.totalValue>0,'INVALID_MANIFEST','tracking.totalValue');
+        requireValue(r.currentValue===null||r.totalValue===null||(r.currentValue as number)<=(r.totalValue as number),'INVALID_MANIFEST','tracking.progress');
+        requireValue(!['fisico','pdf'].includes(r.format as string)||(r.currentValue===null||Number.isSafeInteger(r.currentValue))&&(r.totalValue===null||Number.isSafeInteger(r.totalValue)),'INVALID_MANIFEST','tracking.pages');
+        requireValue(r.format!=='epub'||(r.currentValue===null||(r.currentValue as number)<=100)&&(r.totalValue===null||r.totalValue===100),'INVALID_MANIFEST','tracking.percentage');
+        if(r.attachmentId!==null) {
+          id(r.attachmentId,'tracking.attachmentId');const file=manifest.media.find(m=>m.id===r.attachmentId);
+          requireValue(file&&file.bookUuid===r.bookUuid&&(r.format==='audio'?file.type==='audiobook':file.format===r.format),'INVALID_REFERENCE','tracking.attachmentId');
+        }
+        requireValue(r.format!=='fisico'||r.attachmentId===null,'INVALID_REFERENCE','tracking.attachmentId');
+        ids.push(r.id as string);books.push(r.bookUuid as string);
+      }
+      unique(ids,'tracking.id');unique(books,'tracking.bookUuid');
     }
     [positionIds, attachmentIds, sessionIds, active, progressIds, progressSessions].forEach(values => unique(values, 'reading.identity'));
     return value as BackupReadingData;

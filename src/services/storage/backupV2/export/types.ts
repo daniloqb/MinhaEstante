@@ -1,3 +1,4 @@
+import type {ReadingTracking} from '../../../reader/ReadingTracking';
 import type { Book } from '../../../../types/book';
 import type { BookAttachment, ReaderPosition, ReadingProgress, ReadingSession } from '../../../../types/digitalMedia';
 import type { BackupArchiveFile, BackupErrorCode, BackupExportPlan, BackupOperationCheckpoint, BackupOperationProgress, BackupV2Manifest } from '../contracts';
@@ -7,13 +8,21 @@ export class ExportFailure extends Error {
 }
 export function checkCancelled(signal?: AbortSignal) { if (signal?.aborted) throw new ExportFailure('CANCELLED'); }
 export interface CatalogSnapshot {
+  omittedMedia?: import('../../backupHybrid/omitted').OmittedMedia[];
+  tracking?: ReadingTracking[];
   books: Book[]; attachments: BookAttachment[]; positions: ReaderPosition[]; sessions: ReadingSession[]; progress: ReadingProgress[];
 }
 /** Bytes stay in provider/Worker. These local references are never serialized in the ZIP or report. */
 export interface ExportPayload extends BackupArchiveFile {
   blob?: Blob;
   managed?: BookAttachment;
+  nativeCover?: {bookUuid: string};
 }
+/** Metadata observed by the isolated native source. The native lease revalidates ownership on open. */
+export interface NativeExportCover {
+  kind: 'native-cover'; size: number; sha256: string; format: 'png' | 'jpg' | 'webp'; bookUuid: string;
+}
+export type ExportCover = Blob | NativeExportCover;
 export interface PreparedExport {
   manifest: BackupV2Manifest;
   plan: BackupExportPlan;
@@ -40,6 +49,7 @@ export interface ExportReceipt {
 }
 export interface ExportDestination {
   kind: ExportReceipt['destination'];
+  readonly fileName?: string;
   execute(request: ExportExecution): Promise<ExportReceipt>;
   abandon?(): Promise<void>;
   confirm?(): Promise<void>;

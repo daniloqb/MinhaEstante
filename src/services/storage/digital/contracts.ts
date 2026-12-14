@@ -92,6 +92,7 @@ export interface ImportOperationContext extends StorageOperationContext {
   readonly onProgress?: (progress: DigitalImportProgress) => void;
 }
 export interface ImportDigitalFileRequest {
+  readonly targetBook?: { readonly id: number; readonly uuid: string };
   /** ID idempotente, registrado antes da cópia para permitir recuperação após reinício. */
   readonly operationId: string;
   readonly selected: SelectedDigitalFile;
@@ -99,6 +100,7 @@ export interface ImportDigitalFileRequest {
   readonly format: AttachmentFormat;
 }
 export interface SourceSelectionRequest {
+  readonly targetBook?: { readonly id: number; readonly uuid: string };
   readonly interaction: 'user-initiated';
   readonly acceptedFormats: readonly AttachmentFormat[];
 }

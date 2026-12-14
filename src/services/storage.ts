@@ -1,3 +1,5 @@
+import { assertActiveCover } from './library/coverOwnership';
+import { activeCatalogId, restoredCatalogActive } from './library/activeCatalog';
 import { Capacitor } from '@capacitor/core';
 import { Book, EstanteStats, ReadingStatus, BookFormat, getBookFormats, hasBookFormat, isBookOwned } from '../types/book';
 import { bookRepository, BookRepository } from './database/bookRepository';
@@ -199,8 +201,8 @@ export function migrateLegacyBooks(rawBooks: any[], deduplicate = true): Book[] 
       anoLeitura: raw.anoLeitura != null ? parseInt(raw.anoLeitura, 10) || null : null,
       nota: raw.nota != null ? parseInt(raw.nota, 10) || null : null,
       observacoes: raw.observacoes || null,
-      dataCadastro: raw.dataCadastro || Date.now(),
-      dataAtualizacao: raw.dataAtualizacao || Date.now(),
+      dataCadastro: raw.dataCadastro ?? Date.now(),
+      dataAtualizacao: raw.dataAtualizacao ?? Date.now(),
     };
   });
 
@@ -225,6 +227,7 @@ export function migrateLegacyBooks(rawBooks: any[], deduplicate = true): Book[] 
 
 export const BookStorage = {
   async shouldImportLegacyCatalog(): Promise<boolean> {
+    if (restoredCatalogActive()) return false;
     if (Capacitor.isNativePlatform() || typeof window === 'undefined') return true;
     return !await hasPersistedWebCatalog();
   },
@@ -312,10 +315,12 @@ export const BookStorage = {
    */
   async saveAllBooksToDatabase(books: Book[]): Promise<number> {
     // Preserve the pre-existing native batch flow; this phase changes Web durability only.
-    if (Capacitor.isNativePlatform()) {
-      await bookRepository.initialize();
-      await bookRepository.clearAll();
-      return bookRepository.bulkInsert(books);
+    if (Capacitor.isNativePlatform() && !restoredCatalogActive()) {
+      return DatabaseService.getInstance().withLibraryOperation(async db => {
+        const repo = new BookRepository(db);
+        await repo.clearAll();
+        return repo.bulkInsert(books);
+      });
     }
     // Non-destructive Web upsert. Removal belongs to the explicit delete/restore flows.
     return DatabaseService.getInstance().runIsolatedInTransaction(async (tx) => {
@@ -326,6 +331,7 @@ export const BookStorage = {
         if (ids.has(book.id)) throw new Error('ATTACHMENT_CONFLICT');
         ids.add(book.id);
         const old = current.get(book.id);
+        assertActiveCover(book.capaLocalPath,old?.capaLocalPath);
         if (old) {
           if (book.uuid && old.uuid && book.uuid !== old.uuid) throw new Error('ATTACHMENT_CONFLICT');
           await repo.update({ ...book, uuid: old.uuid });
@@ -338,7 +344,7 @@ export const BookStorage = {
   saveAllBooks(books: Book[]): void {
     // Mantido como fallback de compatibilidade para exportadores
     try {
-      localStorage.setItem(STORAGE_KEY_BOOKS, JSON.stringify(books));
+      localStorage.setItem(restoredCatalogActive() ? `library-${activeCatalogId()}-books` : STORAGE_KEY_BOOKS, JSON.stringify(books));
     } catch (e) {
       console.warn('Fallback localStorage atingiu cota ou indisponível:', e);
     }

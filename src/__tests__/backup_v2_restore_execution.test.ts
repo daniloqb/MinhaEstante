@@ -1,3 +1,4 @@
+import {validateBackupReadingData} from '../services/storage/backupV2/validation';
 import {describe,it,expect,vi} from 'vitest';
 import {syntheticRestoreFixture,restoreCapabilities} from './helpers/syntheticRestoreBackup';
 import {TestFiles,TestRecords,testLocks} from './helpers/OpfsTestBackend';
@@ -14,6 +15,7 @@ import {WebRestoreStaging} from '../services/storage/backupV2/restore/execution/
 import {BookRepository} from '../services/database/bookRepository';
 import {WebInMemoryDatabaseAdapter} from '../services/database/databaseService';
 import {RestoreImportContext} from '../services/database/restoreImportContext';
+import {restoreResolved} from '../services/storage/backupV2/restore/execution/contracts';
 import type {RestoreExecutionRecord} from '../services/storage/backupV2/restore/execution/contracts';
 
 class StreamingFiles extends TestFiles {
@@ -47,6 +49,47 @@ async function setup(sql=false,point?: (p:string)=>Promise<void>,options={includ
   return {f,zip,records,files,db,domain,provider,staging,journal,planner,executor,plan,authorize,ports};
 }
 describe('4.3B executor: synthetic metadata/storage doubles and real desktop SQLite',()=>{
+  it.each([false,true])('5.1B optional tracking is atomically restored/re-exportable without changing older v2 (SQLite=%s)',async sql=>{
+    const t=await setup(sql,undefined,{includeEbooks:true,includeAudiobooks:true},f=>{
+      expect(validateBackupReadingData(f.reading,f.manifest,f.books.map(b=>b.uuid!)).valid).toBe(true);
+      const media=f.manifest.media.find(m=>m.format==='epub')!;
+      f.reading.tracking=[{id:'synthetic-tracking',bookUuid:media.bookUuid,format:'epub',attachmentId:media.id,currentValue:null,totalValue:null,chapter:'Synthetic chapter',createdAt:1,updatedAt:2}];
+    });
+    try{
+      expect(t.plan.counts.tracking).toBe(1);
+      expect(validateBackupReadingData({...t.f.reading,tracking:[...t.f.reading.tracking!,{...t.f.reading.tracking![0],id:'another-tracking'}]},t.f.manifest,t.f.books.map(b=>b.uuid!)).valid).toBe(false);
+      const done=await t.executor.execute(await t.authorize());expect(done.state).toBe('RECONCILED');
+      const snapshot=await t.domain.read();expect(snapshot.tracking).toHaveLength(1);
+      const row=snapshot.tracking![0];expect(row).toMatchObject({format:'epub',chapter:'Synthetic chapter'});
+      expect(snapshot.attachments.some(a=>a.id===row.attachmentId&&a.bookId===row.bookId)).toBe(true);
+      const {prepareExport}=await import('../services/storage/backupV2/export/prepare');
+      const {domainRevision:_revision,...portable}=snapshot;
+      const result=await prepareExport(portable,{includeEbooks:true,includeAudiobooks:true},async()=>null,crypto.randomUUID());
+      const reading=JSON.parse(await result.payloads.find(p=>p.archivePath==='reading.json')!.blob!.text());
+      expect(reading.tracking[0].bookUuid).toBe(snapshot.books.find(b=>b.id===row.bookId)!.uuid);
+      expect((await t.executor.recover(done.operationId)).state).toBe('RECONCILED');
+      expect((await t.domain.read()).tracking).toHaveLength(1);
+    }finally{await t.db.close();}
+  });
+
+  it('lifecycle: interrupted state survives reopening, blocks another attempt and durable cancellation releases it',async()=>{
+    const t=await setup(true,async p=>{if(p==='after-copy')throw Error('synthetic interruption');});
+    try {
+      const failed=await t.executor.execute(await t.authorize());
+      expect(failed.state).toBe('FAILED');expect(t.files.data.size).toBeGreaterThan(0);
+      const reopened=new BackupV2RestoreExecutor(t.ports,new RestoreJournal(t.records));
+      const interrupted=await reopened.recover(failed.operationId);
+      expect(interrupted.state).toBe('INTERRUPTED');expect(await t.domain.marker(failed.operationId)).toBeUndefined();
+      await expect(t.authorize()).rejects.toMatchObject({code:'RECOVERY_REQUIRED'});
+      const before=[...t.files.data.entries()];
+      const done=await reopened.cancelInterrupted(failed.operationId);
+      expect(done).toMatchObject({state:'CANCELLED',cancellation:{noCommit:true,emptyDomain:true}});
+      expect(restoreResolved((await t.journal.get(done.operationId))!)).toBe(true);
+      expect([...t.files.data.entries()]).toEqual(before);
+      expect((await reopened.recover(done.operationId)).state).toBe('CANCELLED');
+      expect(await t.authorize()).toBeTruthy();
+    }finally{await t.db.close();}
+  });
   it.each([false,true])('restores all domains atomically, preserves source fields and remaps local IDs (SQLite=%s)',async sql=>{
     const t=await setup(sql);try {
       const done=await t.executor.execute(await t.authorize());expect(done.state).toBe('RECONCILED');

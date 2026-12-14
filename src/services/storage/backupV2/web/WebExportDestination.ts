@@ -42,6 +42,7 @@ function errorCode(code: string) {
   return 'IO_FAILED';
 }
 export class WebExportDestination implements ExportDestination {
+  get fileName() { return this.handle.name; }
   constructor(private readonly handle: FileSystemFileHandle, private readonly provider: WebOpfsStorageProvider,
     readonly kind: ExportReceipt['destination'] = 'web-external',
     private readonly createWorker = () => new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })) {}

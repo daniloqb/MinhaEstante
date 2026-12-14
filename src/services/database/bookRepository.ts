@@ -1,3 +1,5 @@
+import { restoredCatalogActive } from '../library/activeCatalog';
+import { assertActiveCover } from '../library/coverOwnership';
 import { Book, ReadingStatus, BookFormat, BookOrigin, getBookFormats, isBookOwned } from '../../types/book';
 import { IBookRepository, IDatabaseService, DbBookRow } from './types';
 import { DatabaseService } from './databaseService';
@@ -6,9 +8,11 @@ import { RestoreImportContext } from './restoreImportContext';
 
 export class BookRepository implements IBookRepository {
   private db: IDatabaseService;
+  private readonly usesActiveCatalog: boolean;
 
-  constructor(dbService?: IDatabaseService) {
+  constructor(dbService?: IDatabaseService, activeContext = false) {
     this.db = dbService || DatabaseService.getInstance();
+    this.usesActiveCatalog = activeContext || !dbService || dbService === DatabaseService.getInstance();
   }
 
   async initialize(): Promise<void> {
@@ -170,7 +174,9 @@ export class BookRepository implements IBookRepository {
   }
 
   async insert(book: Omit<Book, 'id'> | Book): Promise<Book> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).insert(book));
     await this.initialize();
+    if (this.usesActiveCatalog) assertActiveCover(book.capaLocalPath);
     const now = Date.now();
     let bookToSave: Book = { ...(book as Book) };
 
@@ -227,12 +233,14 @@ export class BookRepository implements IBookRepository {
   }
 
   async update(book: Book): Promise<Book> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).update(book));
     await this.initialize();
     const now = Date.now();
     let bookToSave: Book = { ...book };
 
     const oldBook = await this.getById(book.id);
     const oldPath = oldBook?.capaLocalPath;
+    if (this.usesActiveCatalog) assertActiveCover(book.capaLocalPath,oldPath);
 
     // Se a capa foi alterada e é um novo Data URL ou nova imagem
     if (book.capaUrl && (book.capaUrl.startsWith('data:image/') || (book.capaUrl.startsWith('http') && book.capaUrl !== oldBook?.capaUrl))) {
@@ -244,7 +252,7 @@ export class BookRepository implements IBookRepository {
         // Limpeza segura da capa anterior se for diferente e não for usada por outro livro
         if (oldPath && oldPath !== relativePath) {
           const count = await this.countCoverReferences(oldPath, book.id);
-          if (count === 0) {
+          if (count === 0 && !(this.usesActiveCatalog && restoredCatalogActive())) {
             await CoverStorageService.deleteCover(oldPath);
           }
         }
@@ -311,6 +319,7 @@ export class BookRepository implements IBookRepository {
   }
 
   async delete(id: number): Promise<boolean> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).delete(id));
     await this.initialize();
     const bookToDelete = await this.getById(id);
     const result = await this.db.execute(`DELETE FROM books WHERE id = ?;`, [id]);
@@ -318,7 +327,7 @@ export class BookRepository implements IBookRepository {
 
     if (changes > 0 && bookToDelete?.capaLocalPath) {
       const remainingRefs = await this.countCoverReferences(bookToDelete.capaLocalPath, id);
-      if (remainingRefs === 0) {
+      if (remainingRefs === 0 && !(this.usesActiveCatalog && restoredCatalogActive())) {
         await CoverStorageService.deleteCover(bookToDelete.capaLocalPath);
       }
     }
@@ -340,6 +349,7 @@ export class BookRepository implements IBookRepository {
   }
 
   async clearAll(): Promise<void> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).clearAll());
     await this.initialize();
     await this.db.execute(`DELETE FROM books;`);
   }
@@ -348,8 +358,10 @@ export class BookRepository implements IBookRepository {
    * Inserção em lote protegida por transação atômica
    */
   async bulkInsert(books: Book[]): Promise<number> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).bulkInsert(books));
     await this.initialize();
     if (!books || books.length === 0) return 0;
+    if (this.usesActiveCatalog) for (const book of books) assertActiveCover(book.capaLocalPath);
 
     let inserted = 0;
     await this.db.runInTransaction(async (tx) => {
@@ -357,6 +369,9 @@ export class BookRepository implements IBookRepository {
       const now = Date.now();
       for (const book of books) {
         const params = this.bookToInsertParams(book, now);
+        // Batch imports/rollback retain source dates. Interactive insert/update still stamp now.
+        params[24] = book.dataCadastro ?? now;
+        params[25] = book.dataAtualizacao ?? now;
         await executor.execute(
           `INSERT INTO books (
             id, origem, id_externo, titulo, subtitulo, autores_json, editora,

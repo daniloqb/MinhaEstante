@@ -1,6 +1,6 @@
 import type { DurableRecordStore } from '../../../web/IndexedDbStore';
 import type { RestoreExecutionRecord } from './contracts';
-import { demand } from './contracts';
+import { demand, restoreResolved } from './contracts';
 const prefix = 'backup-restore:v1:';
 export class RestoreJournal {
   constructor(private readonly records: DurableRecordStore) {}
@@ -11,6 +11,7 @@ export class RestoreJournal {
     return r;
   }
   async start(r: RestoreExecutionRecord) {
+    demand((await this.list()).every(restoreResolved),'RECOVERY_REQUIRED');
     demand(!await this.get(r.operationId),'OPERATION_EXISTS'); await this.save(r);
   }
   async save(r: RestoreExecutionRecord) { await this.records.put(prefix+r.operationId,structuredClone(r)); }

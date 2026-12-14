@@ -15,7 +15,7 @@ export async function syntheticRestoreFixture(padding = 0, options = { includeEb
   const input = await syntheticProofInput(padding, options), payloads = new Map<string, Blob>();
   for (const source of input.sources) payloads.set(source.archivePath, await new Response(await source.open()).blob());
   const books = JSON.parse(await payloads.get('books.json')!.text()) as Book[];
-  const reading = JSON.parse(await payloads.get('reading.json')!.text()) as { -readonly [P in keyof BackupReadingData]: BackupReadingData[P] extends readonly (infer R)[] ? R[] : never };
+  const reading = JSON.parse(await payloads.get('reading.json')!.text()) as { -readonly [P in keyof BackupReadingData]: NonNullable<BackupReadingData[P]> extends readonly (infer R)[] ? R[] : never };
   const manifest = structuredClone(input.manifest) as { -readonly [P in keyof BackupV2Manifest]: BackupV2Manifest[P] };
   const refresh = async () => {
     payloads.set('books.json', new Blob([JSON.stringify(books)])); payloads.set('reading.json', new Blob([JSON.stringify(reading)]));

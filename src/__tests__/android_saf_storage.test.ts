@@ -18,6 +18,7 @@ describe('Android SAF provider: typed bridge simulation, not a native SAF test',
   beforeEach(() => {
     vi.restoreAllMocks();
     bridge = {
+      getLibraryEnvironment: vi.fn().mockResolvedValue(storageSuccess({ enabled: true })),
       getDevelopmentEnvironment: vi.fn().mockResolvedValue(storageSuccess({ enabled: true })),
       getConfiguration: vi.fn().mockResolvedValue(storageSuccess(initial)),
       selectDirectory: vi.fn().mockResolvedValue(storageSuccess(initial)),

@@ -2,13 +2,13 @@ import type { Book } from '../../../../types/book';
 import type { DigitalBackupOptions, BackupOperationCheckpoint } from '../contracts';
 import { prepareExport, snapshotDigest, WEB_EXPORT_MAX_BYTES } from './prepare';
 import { checkCancelled, ExportFailure } from './types';
-import type { CatalogSnapshot, ExportDestination, ExportProgress, ExportReport, PreparedExport } from './types';
+import type { CatalogSnapshot, ExportDestination, ExportProgress, ExportReport, PreparedExport, ExportCover } from './types';
 import { BackupExportJournal } from './journal';
 import { backupManifestFiles, validateBackupFileIntegrity } from '../validation';
 
 export interface ExportDependencies {
   catalog: { read(signal?: AbortSignal): Promise<CatalogSnapshot> };
-  readCover: (book: Book) => Promise<Blob | null>;
+  readCover: (book: Book) => Promise<ExportCover | null>;
   validateMedia: (plan: PreparedExport, signal?: AbortSignal) => Promise<void>;
   journal: BackupExportJournal;
   maxBytes?: number;

@@ -19,7 +19,7 @@ try {
  await evaluate("(localStorage.setItem('restore-execution-synthetic-43b-id',crypto.randomUUID()),true)");
  await evaluate('delete window.restoreExecutionTest');
  if(engine==='firefox')await call('browsingContext.navigate',{context:target,url,wait:'complete'});else await call('Page.reload');
- for(let i=0;i<100;i++){if(await evaluate('!!window.restoreExecutionTest'))break;await new Promise(r=>setTimeout(r,100));}
+ for(let i=0;i<100;i++){if(await evaluate("!!window.restoreExecutionTest && !!document.querySelector('[data-testid=refresh]:not(:disabled)') && !!document.querySelector('[data-testid=library]')"))break;await new Promise(r=>setTimeout(r,100));}
  const report=await evaluate('window.restoreExecutionTest.run()'),proof=await evaluate('window.restoreExecutionTest.proof()');
  await writeFile(`/tmp/minhaestante-43b-${label}.json`,JSON.stringify({report,proof},null,2));console.log(JSON.stringify({report,proof}));
  if(report.failures.length||proof.verified!=='verified'||!proof.preserved)process.exitCode=1;

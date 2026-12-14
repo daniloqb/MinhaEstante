@@ -1,5 +1,149 @@
 # MinhaEstante — contexto de continuidade para agentes de programação
 
+## Consolidação do Backup Híbrido v3 — 10/12/2026
+
+Consolidação funcional concluída no ciclo sintético da homologação: exportação
+v3 com CRC/SHA independentes, restauração isolada na Biblioteca restaurada 4,
+ativação e persistência após abertura COLD; retorno à biblioteca sintética 2,
+preservada. Três acompanhamentos, duas posições, sete sessões e seis progressos
+restaurados. Home cancelou uma tentativa incompleta; pasta exclusiva removida
+automaticamente, backup concluído relido idêntico e nova operação SAF liberada.
+Cancelamento físico ocorreu na preparação, sem interromper commit/cópia grande;
+essas bordas permanecem nos testes controlados, sem alegar prova multigiB SAF.
+
+Corrigidos: métricas completas (preparação JS+nativa, total/seleção/processamento),
+registro de streams da inspeção no cancelamento e limpeza exclusiva de staging
+terminal na recuperação. 19 Vitest e 18 JVM aprovados (dois JVM ignorados),
+TypeScript, builds público/homologação/shell, Kotlin/Java e auditoria aprovados.
+Após autorização específica, atualização instalada: versão 31 / 2.0-31, certificado
+preservado, SHA-256 `76f35724e825f87fadc7c79f8ef9dff80361be660a0774d7a714b917fb1a0ce3`.
+Proteção final de close repetido após erro acrescentada por regressão JVM e
+instalada sob a mesma autorização; ciclo completo anterior não repetido. Abertura
+COLD e biblioteca anterior 2 ativa conferidas na revisão final. Pacote principal
+preservado. Sem sync, AAB, commit/push ou limpeza de dados.
+
+Exportação de 51.330 bytes de payload: preparação 2.436 ms, ZIP 86 ms, cópia
+752 ms, integridade 1.125 ms; processamento 5.068 ms e total 80.062 ms incluindo
+74.994 ms de navegação/criação da pasta no SAF. Não comparar com vazão sustentada
+ou com a métrica incompleta anterior. Limites externos: 8 GiB/arquivo e 64 GiB no
+código; somente 102 MiB em stream JVM, pequeno conjunto físico nesta validação.
+
+Não repetir campanhas de leitores ou v1/v2. A decisão atual substitui a regra
+histórica de ZIP legado como padrão da interface: fluxo normal somente v3,
+`dados.zip` com dados/capas e mídias opcionais externas; codecs antigos internos
+preservados. Sem conversor legado nesta fase. Contrato, evidências e pendências em
+[Backup Híbrido v3](MINHAESTANTE_BACKUP_V3.md).
+
+## Encerramento funcional 5.1B — 10/12/2026
+
+O usuário aceitou o encerramento funcional da fase com as evidências físicas
+existentes. Os limites abaixo são de cobertura; não exigem reabrir a fase sem
+defeito concreto. O trabalho atual está concentrado no backup v3.
+
+Validação física parcial na homologação existente: físico 40/200 persiste após
+abertura COLD; parada preserva livro/posse/status/histórico e nova inclusão funciona.
+PDF aberto sem acompanhamento salva somente posição; após inclusão explícita,
+posição/card persistem e Continuar leitura retoma a página salva. No complemento,
+encerrar o processo com o PDF aberto conservou 8/12. EPUB sintético navega pelo
+sumário, altera aparência e conserva a CFI exata exibida na ficha após mudar fonte.
+Abertura independente não inicia acompanhamento; inclusão explícita EPUB aprovada.
+Integridade nativa SHA/tamanho confirmada antes/depois. Encerramento com EPUB aberto
+após checkpoint conservou capítulo 2 e retomada. Três registros sintéticos preservados.
+Bundles atuais de homologação e shell reconstruídos em `/tmp`: 55/55 arquivos
+idênticos aos do APK instalado. O hash confere com a instalação registrada no
+relatório v3 de 09/12; a comparação anterior considerava outro registro 5.1B
+da mesma data. Bytecode nativo não comparado. Sem geração/instalação ou código novo.
+Cobertura ainda não exercitada: extensão DDL em catálogo Android antigo sem tracking,
+concorrência/interrupção durante commit e isolamento na troca de catálogo. Hash externo
+independente não medido. Gravação de zoom/navegação PDF analisada em 136 quadros:
+sem ciclo persistente observado, com transição branca breve ao carregar página nova;
+não é prova exaustiva de ausência de flicker. Não repetir os ensaios
+aprovados como se estivessem todos pendentes. Evidências, estado final e limites na
+[continuação de 10/12 da 5.1B](MINHAESTANTE_5_1B_LENDO_EPUB.md#continuação-no-aparelho--10122026).
+O [complemento físico](MINHAESTANTE_5_1B_LENDO_EPUB.md#complemento-físico-após-retorno-do-usuário--10122026)
+registra as verificações posteriores ao retorno “não encontrei [problemas]; continuar”.
+
+## Atualização 5.0C — 01/12/2026
+
+Retomada autorizada: restauração v1 em nova biblioteca Android isolada com ciclo
+de vida seguro. O normalizador v1 alimenta o planner/executor/journal/lease/recibo
+SQL já existentes, mantendo `format=legacy` e `sourceVersion=1`, sem manifesto v2
+fabricado. Início durável precede cópias; commit de livros e recibo é atômico;
+recuperação não repete INSERTs. Cancelamento exige ausência de commit, domínio
+vazio e escritor encerrado; faltando prova, mantém revisão bloqueante e arquivos.
+O callback antigo sem journal foi removido. `legacyLifecycle=true` passa a habilitar
+o novo fluxo de verificação e confirmação na homologação. Ativação/exportação
+distinguem v1 novo com recibo de v1 histórico, que preserva sua política anterior.
+Sem alteração de SQL/DDL/migração, versão, assinatura ou habilitação em produção.
+
+Testes finais, arquivos e limites em
+[5.0C — restauração v1](MINHAESTANTE_5_0C_LEGACY_RESTORE_LIFECYCLE.md).
+Suíte completa final: **1.174 testes em 57 arquivos**, zero falhas; 146 testes JVM
+aprovados e quatro ignorados. Lint, build Web/PWA, sync Android, bundle da homologação
+e compilação Kotlin/Java passaram. Testes v1 dirigidos finais: 23 aprovados.
+**Pendente:** comprovação física SAF/SQLite Android das datas v1 e das interrupções,
+cancelamento concorrente, ativação/reabertura/retorno. Testes desktop, bridge doubles,
+JVM e compilação não substituem o aparelho. Nenhum APK/AAB foi gerado ou instalado
+nesta tarefa; sem commit/push, reset ou exclusão de dados. O bloqueio v1 descrito
+em 5.0B abaixo é histórico, superado no código, ainda sem validação física nova.
+
+**Instalação posterior autorizada (01/12):** o usuário pediu instalar no smartphone.
+APK de homologação gerado/auditado e instalado com `Success`, versão 31 / 2.0-31,
+assinatura existente. O aparelho conectado não tinha a homologação: instalação nova
+separada, sem substituir `com.booknookapp`. Abertura da MainActivity com `Status: ok`;
+processo ativo. Sem importação/restauração, teste físico v1 ou troca de biblioteca.
+Detalhes e SHA-256 na seção de instalação de 5.0C. Sem limpeza, commit ou push.
+
+**Compatibilidade v1 posterior (01/12):** um ZIP privado autorizado reproduziu
+`NON_PORTABLE_FIELD / books.capaUrl`: o exportador antigo repetia o caminho local
+da capa na URL de exibição. O normalizador v1 agora limpa apenas essa repetição
+exata; capa segura/presente no ZIP, CRC/SHA e demais gates continuam obrigatórios,
+sem mudar a validação v2. Regressões sintéticas cobrem restauração/auditoria e
+recusa de URL diferente, capa ausente e caminho inseguro. Foi entregue uma cópia
+ZIP v1 compatível com o app já instalado, alterando só URLs redundantes; dados e
+bytes das outras entradas foram comparados, original preservado fora do repositório.
+O próprio original passa com o código corrigido; a cópia passou no validador
+anterior e no inspetor Kotlin em JVM. Sem novo APK ou importação pessoal no aparelho;
+teste físico dessa restauração permanece pendente. Detalhes na seção final de 5.0C.
+Suíte completa após a correção: **1.178 testes aprovados em 57 arquivos**, zero
+falhas; lint, build e sync Capacitor também aprovados. Sem commit ou push.
+
+## Atualização 5.0B — 29/11/2026
+
+Variante funcional `homologation` / `com.booknookapp.homolog`, isolada de produção e
+DEV. Serviços compartilhados em `src/backup`, com capability, identidade/sandbox,
+ownership, SAF, seleção, journals e leases. Tetos 101 MiB conteúdo / 104 MiB ZIP /
+1.024 entradas. Produção permanece sem os serviços novos. Exportação v2 física SAF
+já aprovada com CRC/SHA independentes; não foi repetida nesta continuação.
+
+O complemento de 29/11 autorizou o ciclo de vida e a aposentadoria lógica do cache
+`OWNER_MISSING`. O procedimento exige inatividade provada pelos serviços existentes,
+registra evidência no registro privado de seleção e conserva os arquivos sem refazer
+ownership. A entrada aposentada não é reutilizada e continua no orçamento de cache;
+qualquer alteração inesperada volta a bloquear. A origem da ausência segue desconhecida.
+O executor v2 descobre pendências entre todos os catálogos, usa o mesmo lease global
+e confirma cancelamento somente com I/O drenado, sem commit e domínio vazio. O mesmo
+journal guarda a confirmação terminal. Sem replay pré-commit ou conclusão fictícia.
+
+**Ciclo físico v2 concluído:** ZIP sintético ~24,1 MiB/20 entradas → nova Biblioteca
+restaurada 6 (C), nove livros, sete capas, dez mídias e histórico 0/1/1 → RECONCILED /
+verified → ativação → fechamento/reabertura com C persistida → retorno à Biblioteca
+restaurada 3, ativa com nove livros e visualização novamente verificada. A evidência
+é funcional/native SAF/SQLite; não é hash externo do SQLite ou comparação completa
+de todas as colunas. Nenhum catálogo antigo foi usado como destino ou excluído.
+
+**Limitação v1:** a correção de datas permanece aprovada em testes automatizados.
+O importador v1 isolado não registra início no journal v2 e não oferece seu recovery;
+`legacyLifecycle=false` na homologação impede nova execução v1 com uma promessa falsa
+de encerramento seguro. Inspeção, bibliotecas v1 existentes, exportação padrão e
+fluxos públicos legados permanecem. Validação física de datas v1 pendente por esse
+contrato; não foi iniciado outro catálogo v1. Sete Vitest e três JVM dirigidos,
+compilações e APK homologação verificados; não houve suíte completa/campanha nova.
+Autorização de geração/instalação da homologação permanece válida para este escopo;
+versão 31 / 2.0-31 e assinatura preservadas. Sem publicação, commit, push ou limpeza.
+Detalhes e limitações em [Fase 5.0B, seção J](MINHAESTANTE_5_0B_DISTRIBUTABLE_BACKUP.md#j-ciclo-de-vida-e-conclusão-física-v2--29112026).
+Os registros abaixo são históricos.
+
 Atualização de contexto: outubro de 2026. Este documento registra decisões do projeto tomadas ao longo do desenvolvimento. O repositório local e os testes representam o estado real do código. Quando o documento descrever uma funcionalidade como planejada, **não** a presuma implementada.
 
 ## Objetivo do produto
@@ -635,3 +779,326 @@ recibo SQL, journal/bridge/capas e destino nativo isolado ainda precisam de comp
 e testes físicos. O banco existente não foi migrado. UNKNOWN_SPACE SAF segue bloqueado,
 sem exceção física. Sem APK/AAB, instalação, cap sync, alteração da biblioteca pessoal,
 commit, push ou release. Prontidão 4.3C restrita ao caminho DEV Web comprovado.
+
+## Fase 4.3B.1 — executor Android sintético isolado (02/11/2026)
+
+O [relatório 4.3B.1](MINHAESTANTE_4_3B1_ANDROID_RESTORE_EXECUTION.md) registra a
+composição em `com.booknookapp.restoretest`, com UID/dataDir/SQLite/SAF próprios. O
+banco novo recebe `restore_commit_receipts`; nenhuma migração/DDL alcança o DEV
+existente. Mídias percorrem cache, ZipFile e `DigitalStorageEngine`; capas usam o
+diretório nativo existente.
+
+Repositórios remapeiam identidades e confirmam domínio mais recibo na mesma transação.
+Journal e recovery não repetem INSERT/cópia. UNKNOWN_SPACE continua visível; tentativa
+explícita de até 8 MiB/16 arquivos existe somente no pacote sintético. Merge, replace,
+UI pública, commit/push/release continuam ausentes.
+
+Validação final: 1.034 Vitest, 96 JVM, 3/3 instrumentados no Android 14 e Chrome Web
+34/34. A restauração física confirmou EPUB/PDF/MP3, capa, posição/sessão/progresso,
+reabertura e recovery. Concorrência confirmou uma operação e rejeitou a segunda. A
+instalação DEV existente permaneceu separada.
+
+## Fase 4.3C — interface DEV e conferência (03/11/2026)
+
+[Relatório e aceitação condicionada](MINHAESTANTE_4_3C_RESTORE_UI_RECOVERY.md).
+Interface React compartilhada com controlador testável, inspeção preliminar separada,
+verificação integral, autorização efêmera, consentimento UNKNOWN_SPACE Android separado,
+progresso real por arquivo, cancelamento e consulta/recovery pelo executor existente.
+Conferência somente leitura compara recibo atômico, catálogo e todos os arquivos;
+journal RECONCILED sozinho não significa integridade atual. Capas gerenciadas são
+resolvidas sem nova persistência. Identidades remapeadas e histórico são consultáveis.
+Erro Android conserva identidade do destino, sem troca silenciosa de biblioteca.
+
+1.075 Vitest/47 arquivos e 98 JVM sem falhas/skips com fixtures novas; TypeScript e
+builds público/DEV aprovados. Chrome UI 24/24, Firefox UI 8/8 e executor 33/33;
+PWA Chrome instalada preservou conferência/reabertura/offline. Android: compilação
+isolada, ADB sem dispositivo; nova prova física da UI pendente. Zoom CSS 200% e foco
+ensaiados; zoom nativo/leitor de tela pendentes. Não há restauração pública, limpeza,
+merge, replace, migração pessoal, APK/AAB, instalação nativa ou commit/push/release.
+A Fase 4.4 não foi implementada; homologação multiplataforma permanece condicionada.
+
+### Atualização — Fase 4.4A, validação integrada parcial (03/11/2026)
+
+[Relatório e matriz atual](MINHAESTANTE_4_4A_BACKUP_RESTORE_VALIDATION.md).
+Coordenador real de exportação Web + Worker/OPFS produziu ZIPs sintéticos Chrome e
+Firefox. Ciclos Web → Android físico, Chrome ↔ Firefox e Chrome → PWA instalada
+terminaram RECONCILED/verified, com equivalência de três livros/capas/anexos/posições/
+sessões/progressos, reabertura e recovery duas vezes sem mudar identidades.
+Seleções apenas e-book/áudio também passaram no Chrome; nenhuma categoria manteve v1.
+O segundo ciclo físico foi executado por toque; Voltar cancelou o SAF sem mudar dados.
+
+1.090 Vitest/48 arquivos, 98 JVM sem skips, três instrumentados reais no aparelho,
+TypeScript/builds e compilação nativa aprovados. APK gerado/auditado/instalado somente
+restoretest, com autorização explícita; produção preservada e DEV permaneceu ausente.
+Não houve SQL novo, migração pessoal, limpeza, commit/push/release ou cap sync.
+
+**NO-GO para 4.4B:** exportador Android ainda restrito ao package DEV, sem composição
+de origem isolada restoretest; Android → Web/PWA/Android não executados. Entrega Web
+foi test-opfs + transferência com SHA, sem homologar seletor externo. Cancelamento
+durante cópia/interrupções físicas e acessibilidade manual restante seguem pendentes.
+Os artefatos de teste Kotlin não foram chamados de exportação Android real. A 4.4B
+não foi implementada; publicação permanece bloqueada.
+
+### Atualização — Fase 4.4A.1, composição Android sintética (06/11/2026)
+
+[Relatório e matriz](MINHAESTANTE_4_4A1_ANDROID_SYNTHETIC_EXPORT.md). A composição
+local iniciada foi preservada e complementada: subclasse nativa restoretest reutiliza
+o exportador 4.2B, com UUID/owner/SQLite/SAF/journals/ownership do mesmo target,
+snapshot curto revalidado e lease compartilhado com restauração. Gate original DEV
+continua restrito. Sessão usa relógio monotônico; após expirar só permite cancel/
+abandon autenticado da própria operação. Links de owner/journal e registros de
+exportação de outro catálogo são recusados antes da leitura autorizada.
+
+1.107 Vitest/49 arquivos, 112 JVM sem falhas/erros/skips, TypeScript, builds público/
+ciclo/Android DEV e compilação nativa aprovados. Fontes instrumentadas compiladas,
+zero executadas. ADB sem dispositivos; nenhum APK/AAB, instalação ou cap sync.
+Chrome ↔ Firefox e Chrome → PWA instalada novamente equivalentes, com capas,
+histórico, reabertura/recovery e offline. Seletores nativos externos Chrome/PWA
+retornaram recibos verificados; interação final do diálogo não auditada independentemente.
+
+**NO-GO para 4.4B:** não houve ZIP de origem Android real. Permanecem SAF físico,
+isolamento A/B no aparelho, restauração → exportação nativa e os quatro ciclos
+Android → Web/PWA/Android. Código/compilação não homologam bidirecionalidade física.
+Firefox externo e Chrome Android externo conservam seus limites. Sem alterações
+em dados pessoais, migrações, staging, versão/assinatura, commit, push ou release.
+
+### Homologação física 4.4A.1 — 06/11/2026
+
+[Relatório atualizado](MINHAESTANTE_4_4A1_ANDROID_SYNTHETIC_EXPORT.md).
+**GO para a Fase 4.4B, sem autorização de publicação.** Três ZIPs reais do coordenador
+Android passaram por SAF/close/readback/CRC/SHA. Android A → Chrome/Firefox/PWA/Android
+C e Web → Android → Web preservaram livros, capas, EPUB/PDF/MP3, posse/modalidades,
+histórico, reabertura e recovery idempotente. A/B independentes; C comprovado vazio;
+D foi criado somente para cancelamento/journal de restauração pendente.
+
+Foi demonstrado e corrigido o fechamento de C ao abrir A: registro SQLiteConnection
+compartilhado e AsyncMutex de abertura/referências/fechamento, sem SQL/migração nova.
+A janela restoretest ganhou KEEP_SCREEN_ON somente enquanto visível para evitar
+suspensão dos testes, sem configuração global. APKs sintéticos explicitamente
+autorizados; versão/assinatura/UIDs preservados. Produção não foi aberta ou atualizada.
+
+Resultados finais: 1.109 Vitest/50 arquivos, 112 JVM sem falhas/erros/skips, quatro
+instrumentados distintos repetidos, 27 probes físicos de isolamento, nove checks
+de cancelamento SAF e doze de expiração real (302996 ms). TypeScript, builds e
+compilação nativa aprovados. A origem A mantém SHA SQLite e equivalência após C.
+
+A perda de contexto de um runner deixou um journal de exportação A em selecting.
+O gate RECOVERY_REQUIRED impede nova exportação; não há lease preso. A permanece
+legível, mas exige revisão explícita antes de reutilizar a exportação. D mantém
+restauração CANCELLED sem COMMIT/recibos/replay. Registros e possíveis parciais foram
+preservados. O GO permite os ensaios de robustez 4.4B, sem homologar revisão de
+exportação abandonada, interrupção em bytes, ENOSPC/revogação ou novos providers.
+Nenhuma funcionalidade 4.4B, limpeza, commit/push/release ou restauração pública foi
+implementada. Resumo sintético: `docs/fixtures/backup-44a1-physical-final.json`.
+
+### Fase 4.4B.1 — recuperação funcional DEV (08/11/2026)
+
+O painel existente restoretest agora lista/revisa exportações pendentes, verifica
+destinos com recibo e oferece decisões nativas autorizadas, com confirmação e
+auditoria durável. Encerramento de seleção abandonada, recusa de operação ativa,
+idempotência, persistência após reabrir e início de nova exportação independente
+foram comprovados em catálogo sintético novo. A/D têm gate nativo somente leitura;
+seus bancos e journals conservaram os hashes. Não há liberação por tempo ou limpeza.
+Verificação/reconciliação de ZIP com recibo também foi comprovada fisicamente em C:
+137.373 bytes, reabertura, auditoria única, duas repetições idempotentes e ZIP/banco
+inalterados. Nova prévia independente preparada/descartada pela interface. Fase
+concluída no escopo DEV/restoretest; E/B com destinos sem recibo permanecem bloqueados
+para revisão, sem exclusão. Evidências, verificações e limites:
+`docs/MINHAESTANTE_4_4B1_EXPORT_RECOVERY.md`. Próxima prioridade: integrar os serviços
+de Backup v2 à experiência normal DEV; não iniciar outra grande fase de testes.
+
+### Fase 4.5 — Backup nas Configurações DEV (08/11/2026)
+
+Implementada composição na tela normal: dois checkboxes independentes/desmarcados,
+sem mídia usa v1 existente; com mídia usa o coordenador v2 e destinos existentes.
+Prévia, progresso real, cancelamento, resultado verificado versus entrega solicitada
+e pendências bloqueantes integrados em seis idiomas. Build `vite.app-dev.config.ts`
+usa a entrada normal; público preserva o legado. Autorização nativa DEV limitada a
+20 minutos de seleção e 10 de transferência, sem renovar sessão expirada ou liberar
+ownership por tempo. Runtime restoretest mantém sua política; esta fase não o atualiza.
+Vitest 1.119; JVM aplicativo 119 aprovados/três condicionais ignorados; compilação
+DEV/build público aprovados. Configurações Chrome executaram v1 real e v2/cancelamento
+com destino OPFS sintético; snapshot preservado. APK DEV autorizado foi gerado e
+auditado. Após recusa de instalação por streaming, `--no-streaming -r` passou e
+abriu o DEV com biblioteca vazia. Configurações Android executaram v1, v2 com
+EPUB/PDF/MP3 e cancelamento SAF reais. ZIPs externos/recibos/CRC/SHA conferidos;
+banco, capa e snapshot sintéticos preservados. Segunda exportação só de e-books,
+salva pelo usuário durante a tentativa de cancelamento, também válida e preservada.
+Nova prévia de áudio permitida/descartada; reabertura sem pendências. Fluxo funcional
+DEV concluído. O usuário confirmou remoção manual do restoretest durante os testes,
+esclarecendo sua ausência na consulta final. O agente não o desinstalou/limpou nem
+tentou reinstalá-lo; retenção dos dados após a remoção não verificada. Pendência de
+esclarecimento encerrada. Produção inalterada.
+Entrega, uso e limites: `docs/MINHAESTANTE_4_5_BACKUP_V2_SETTINGS.md`.
+
+
+### Fase 4.6 — ciclo funcional nas Configurações Android DEV (08/11/2026)
+
+[Entrega, causa e limites](MINHAESTANTE_4_6_BACKUP_RESTORE_SETTINGS.md). Reproduzido
+na biblioteca DEV atual: exportação v2 bloqueada por journal nativo anterior
+`failed/CONFLICT`, destino conhecido e sem recibo. Capacidades/identidade válidas;
+o aviso de desenvolvimento não causava o disabled. Journal preservado, sem
+liberação artificial. Inicialização agora explica requisitos e permite nova checagem.
+
+Configurações normais compõem seleção SAF, detecção v1/v2, inspector/planner,
+consentimento, executor existente e consulta em novos catálogos DEV isolados;
+SQLite/mídias/ownership/journals próprios, sem trocar o banco ativo. Catálogo
+restaurado verificado pode exportar com os serviços existentes. Importador v1
+original aceita composição explícita em destino novo vazio, sem limpar dados;
+fluxo legado ativo permanece disponível. Seis idiomas e aviso de preservar originais.
+
+No Android físico, fixture nova → catálogo isolado → exportação v1/v2 real →
+restaurações em outros dois catálogos: livros/capas, EPUB/PDF/MP3 e histórico
+verificados e persistentes após atualizar/reabrir. Cancelamento SAF liberou nova
+prévia sem saída. SHA do SQLite ativo e 238 arquivos preexistentes inalterados;
+19 vínculos SAF conservados. Produção inalterada. Somente APK DEV autorizado,
+mesma versão/assinatura. 1.124 Vitest/52 arquivos, 122 JVM/três condicionais ignorados,
+TypeScript, builds público/DEV e compilação Android aprovados. Sem commit/push/release.
+
+Concluída no escopo isolado Android DEV. **Ativação como biblioteca principal não
+implementada**; não há substituição/merge/migração pessoal. Execução conserva
+8 MiB/16 arquivos e confirmação de espaço desconhecido. Web/PWA normal e build
+público não ganham restauração isolada. Pendência antiga da biblioteca ativa
+continua exigindo revisão; não é erro de habilitação nem foi apagada para o teste.
+
+
+### Fase 4.7 — revisão e encerramento de saídas não confirmadas DEV (08/11/2026)
+
+[Entrega e estado real](MINHAESTANTE_4_7_ACTIVE_EXPORT_RECOVERY.md). Configurações
+normais integram revisão nativa do journal ativo e dos catálogos isolados. Mesma
+política/auditoria da 4.4B.1: encerramento administrativo explícito de tentativa
+terminal `failed/cancelled` com destino e sem recibo, sob exclusão nativa, após
+releitura do journal. Estado `closed-unconfirmed` exige auditoria válida; nunca
+significa backup concluído. Documento, staging e journal anterior integral retidos.
+Não há desbloqueio por tempo. Seleção/escrita ativa e estados ambíguos bloqueiam.
+
+Prova Android em catálogo sintético novo: falha DEV de escrita existente gerou
+parcial real de 1.043 bytes, inspecionado/encerrado pelos botões reais; uma auditoria,
+idempotência antes/depois de reabrir, parcial inalterado e UUID antigo recusado antes
+do seletor. Nova exportação independente EPUB/PDF/MP3 de 4.484 bytes conferida por
+CRC/SHA/manifesto/recibo; mesma revisão de origem. Sem novos harnesses/exportadores.
+1.126 Vitest/52 arquivos, 125 JVM/três condicionais ignorados, TypeScript, builds
+público/DEV e compilação Android aprovados. Banco ativo, 255 arquivos preexistentes
+e 31 vínculos SAF preservados antes de qualquer decisão real.
+
+Journal histórico real: revisão somente leitura encontrou ausência de permissão
+persistida; conteúdo externo não validado. Decisão administrativa manual comprovada
+em `closed-unconfirmed`, uma auditoria; saída antiga preservada e não confirmada.
+Nenhuma ativação, migração pessoal, limpeza, exclusão SAF, commit/push/release ou
+alteração de produção. Recibo do journal ativo sem prova nativa da revisão de origem
+permite conferência de saída, mas não reconciliação artificial como `completed`.
+
+
+Atualização da 4.7: a confirmação **manual** histórica foi gravada como
+`closed-unconfirmed`, com uma auditoria, journal anterior integral e mesmo destino,
+sem recibo. Não pedir nova confirmação dessa decisão. O usuário relatou Recuperação
+de Tela; a gravação nativa foi comprovada apesar da falha de apresentação. Ajustado
+o painel para não reinicializar diálogo/serviço ao atualizar pendências e não apagar
+decisão persistida quando o refresh posterior falha; botões de 44 px/foco. Regressão
+de navegador com bridge sintética e 1.126 Vitest aprovados. APK final atualizado
+somente no DEV após reconexão, preservando dados/versão/certificado. Tela reaberta
+sem erro. Novo backup da biblioteca ativa exportado pelo fluxo normal: 231 livros,
+228 capas, zero anexos registrados, 4.667.720 bytes, CRC/SHA conferidos pelo readback
+nativo; operação `backup-950908dd-babd-43d8-ab47-c368f2a01018` permanece `completed`
+após reabrir. Revisão `READY`, nova exportação permitida; não houve nova confirmação
+do journal histórico. SQLite ativo, 254 outros arquivos preexistentes e 31 vínculos
+SAF inalterados; somente o journal autorizado mudou. Produção inalterada. Fase 4.7
+concluída no DEV. [Estado detalhado](MINHAESTANTE_4_7_ACTIVE_EXPORT_RECOVERY.md).
+
+## Fase 4.8 — ativação de bibliotecas DEV (09/11/2026, validada no aparelho)
+
+Implementada seleção nativa durável de catálogo com prévia, confirmação e retorno nas
+Configurações DEV. O DatabaseService resolve a origem no bootstrap; a troca drena as
+mutações, grava seleção/anterior por AtomicFile e recarrega a aplicação. Repositórios,
+capas, posições, sessões e progresso seguem o catálogo selecionado. Nenhum banco é
+copiado/substituído. Origem e arquivos permanecem preservados.
+
+Anexos restaurados são consultáveis/verificáveis; mutações/recovery global de mídia
+ficam bloqueados por falta de ownership por catálogo no fluxo legado. V1 usa a origem
+selecionada; v2 reutiliza a origem nativa owned e pode recusar novos UUIDs/capas ou
+exclusões com mídia que violem a política existente. Sem fallback para a original.
+Após autorização, a sequência A original → B sintética → C sintética → B → A passou
+pelas telas normais do Android DEV físico. B reteve seleção/edição após reabrir; cadastro,
+capas existentes, anexos e histórico foram conferidos. V1/v2 exportaram somente B; novo
+UUID provocou a recusa v2 esperada. O banco original e os dados/referências preexistentes
+permaneceram idênticos por hashes (exceto marcador técnico de instalação). A original
+ficou ativa ao terminar. Falhas dirigidas e limites da aceitação constam no relatório.
+[Arquitetura, uso, verificações e limitações](MINHAESTANTE_4_8_LIBRARY_ACTIVATION.md).
+
+## Fase 4.9 — retomada física parcial (10/11/2026)
+
+[Estado atual e próximos passos](MINHAESTANTE_4_9_MUTABLE_LIBRARY_BACKUP.md).
+O DEV já instalado restaurou uma fixture nova em B, confirmou sua integridade,
+ativou B e persistiu dois cadastros adicionais. A interface bloqueou anexos novos
+porque recibos históricos completos eram normalizados como intenções de importação.
+A correção nativa distingue esses contratos sem modificar journals; também elimina
+a exigência de `format` na intenção atual, mantendo a prova no registro nativo/SQLite.
+1.143 Vitest, 136 JVM aprovados/três ignorados, lint, builds e compilação DEV passaram.
+Nenhum APK foi gerado/instalado nesta retomada. A correção aguarda autorização para
+atualização DEV e prova física. A original terminou ativa e preservada; B sintético
+com quatro livros foi retido. Inclusão de novos anexos e ciclo B → backup → D ainda
+pendentes; não declarar a Fase 4.9 concluída no aparelho.
+
+## Fase 5.1A — leitor PDF na homologação (01/12/2026)
+
+Implementação do botão **Ler PDF**, visualização integrada Android por PdfRenderer,
+posição por anexo e acompanhamento explícito nos repositórios existentes. Usa o
+provider SAF, identidade do catálogo e fences atuais; não cria tabelas, cópias de
+PDF ou dependências. Abertura não inicia sessão nem altera o status do livro.
+Checkpoints a cada janela de dois segundos e reconciliação no bootstrap preservam
+o último estado confirmado após interrupção. Público/Web continuam sob seus gates.
+Compilação e testes desktop não comprovam uso físico. Em **07/12/2026**, após pedido
+explícito, APK de homologação com leitor PDF foi gerado, auditado e instalado como
+atualização (`Success`), mantendo versão 31 / 2.0-31 e certificado. Abertura com
+`Status: ok`, processo ativo e hash do APK instalado conferidos; pacote principal
+sem atualização. PDF sintético de 12 páginas disponível em pasta nova de Downloads,
+com hash conferido, sem associação a livro. **Validação funcional física PDF ainda
+pendente**; sem limpeza, restauração, troca de biblioteca, publicação ou commit/push.
+[Estado, evidências e limites](MINHAESTANTE_5_1A_PDF_READER.md).
+
+**Retorno físico e flicker (07/12):** o usuário confirmou atribuição, abertura e
+acompanhamento, mas relatou texto piscando em vários PDFs. A renderização podia
+expulsar alternadamente duas páginas visíveis do cache de 12 MiB, provocando novas
+renderizações em ciclo. O orçamento agora considera o conjunto visível, conserva
+a imagem da página durante zoom e descarta resultados desatualizados. Cinco testes
+puros JVM/modelo de cache cobrem a correção; suíte completa com 1.183 testes em 58
+arquivos, lint, build/sync e compilação passaram. JVM: 151 aprovados e quatro
+ignorados. APK corrigido gerado/auditado e instalado como atualização da mesma
+homologação, sob o pedido de geração/instalação já dado: `Success`, abertura
+`Status: ok` e hash instalado conferidos. Versão/certificado preservados, sem
+limpeza ou atualização do pacote principal. Confirmação visual da correção,
+retomada e interrupções seguem pendentes.
+
+## Fase 5.1B — Lendo e EPUB (07/12/2026, aceitação Android pendente)
+
+O briefing desta etapa confirma o PDF 5.1A funcional e o flicker corrigido pelo
+usuário. A implementação nova distingue posição visitada, acompanhamento durável
+e eventos históricos. Lendo e Continue lendo usam o mesmo serviço, com uma entrada
+por obra, formato escolhido, atualização manual de físico/áudio e confirmação para
+parar. Não muda status, posse ou modalidades. O botão de acompanhamento saiu do
+diálogo PDF para a ficha; os checkpoints alimentam somente o vínculo correspondente.
+
+EPUB usa epub.js em WebView separada, sem bridge Capacitor, scripts do livro ou
+rede, com acesso SAF validado e cópia temporária privada limitada. Há capítulos,
+fonte, entrelinha, temas e retomada CFI; mostra capítulo sem percentual inventado.
+A extensão aditiva opcional reading_tracking é criada na primeira inclusão explícita,
+na transação existente; não há migração automática da biblioteca pessoal. Backup v2
+transporta o vínculo opcional e continua lendo v2 antigos; v1 segue inalterado.
+
+Testes dirigidos desktop/JVM, compilação e ensaio do motor real no Chrome isolado
+não comprovam SAF/WebView/SQLite no Android. Público/Web/PWA mantêm gates. Após
+pedido explícito, APK 5.1B gerado/auditado e instalado como atualização da homologação:
+`Success`, abertura `Status: ok`, processo ativo e hash instalado conferidos.
+Versão 31 / 2.0-31, certificado e data original de instalação preservados; pacote
+principal inalterado. EPUB sintético disponível em pasta nova de Downloads, sem
+associação a livro. Os cenários funcionais A–C continuam pendentes, sem migração
+ou consulta da biblioteca pessoal pelo agente.
+[Respostas A–L, arquivos e evidências](MINHAESTANTE_5_1B_LENDO_EPUB.md).
+
+**Atualização solicitada em 09/12:** após a preparação com 1.196 testes desktop e
+156 JVM aprovados/quatro ignorados, APK atualizado gerado/auditado e instalado com
+`Success` na homologação, versão 31 / 2.0-31 e certificado preservados. Abertura
+`Status: ok`, processo ativo e SHA-256 do APK relido igual ao auditado. Data original
+da homologação e metadados do pacote principal preservados; sem limpeza ou consulta
+a dados pessoais. Não houve nova execução dos cenários funcionais A–C; aceitação
+Android continua pendente. Detalhes e hash na seção de instalação de 09/12 da 5.1B.

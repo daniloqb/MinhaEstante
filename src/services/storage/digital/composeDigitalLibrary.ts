@@ -1,5 +1,6 @@
+import { DatabaseService } from '../../database/databaseService';
 import type { IDatabaseService } from '../../database/types';
-import type { IDigitalStorageProvider } from './contracts';
+import type { IDigitalStorageProvider, StorageResult, StorageConfiguration } from './contracts';
 import type { IDigitalStorageJournal } from './operations';
 import { DigitalFileStorageService } from './DigitalFileStorageService';
 import { DigitalAttachmentCoordinator } from './DigitalAttachmentCoordinator';
@@ -10,7 +11,8 @@ export function composeDigitalLibrary<P extends IDigitalStorageProvider & IDigit
   const coordinator = new DigitalAttachmentCoordinator(db, service, provider);
   return {
     provider, service, coordinator,
-    async initialize() {
+    async initialize(): Promise<{configuration: StorageResult<StorageConfiguration>; recovery: StorageResult<unknown>[]}> {
+      if (db instanceof DatabaseService) return db.withLibraryOperation(tx => composeDigitalLibrary(tx, provider).initialize());
       const configuration = await provider.getConfiguration();
       if (configuration.status !== 'success' || configuration.value.state === 'not-configured' || configuration.value.permission !== 'granted') return { configuration, recovery: [] };
       const operations = await provider.listOperations();

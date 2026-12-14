@@ -24,6 +24,7 @@ export function planBackupExport(input: {
   readonly coversCount: number;
   readonly attachments: readonly BackupExportCandidate[];
   readonly options?: DigitalBackupOptions;
+  readonly hybrid?: boolean;
 }): BackupValidationResult<BackupExportPlan> {
   const options = input.options ?? defaultDigitalBackupOptions();
   const invalid = (at: string): BackupValidationResult<BackupExportPlan> => ({ valid: false, issues: [{ code: 'INVALID_REFERENCE', at }] });
@@ -53,7 +54,7 @@ export function planBackupExport(input: {
   }
   if (!Number.isSafeInteger(knownMediaBytes)) return invalid('space');
   return { valid: true, value: {
-    format: options.includeEbooks || options.includeAudiobooks ? 'v2' : 'legacy',
+    format: input.hybrid ? 'hybrid' : options.includeEbooks || options.includeAudiobooks ? 'v2' : 'legacy',
     options: { includeEbooks: options.includeEbooks, includeAudiobooks: options.includeAudiobooks },
     booksCount: books.size, coversCount: input.coversCount,
     ebooksCount: input.attachments.filter(item => item.attachment.type === 'ebook').length,

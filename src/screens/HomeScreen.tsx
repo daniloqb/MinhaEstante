@@ -1,3 +1,4 @@
+import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
 import React, { useState, useMemo } from 'react';
 import { Book, ShelfTab, ViewMode, GroupByMode, SortOption, BookFormat, isBookOwned, getBookFormats } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
@@ -52,6 +53,7 @@ export interface HomeScreenProps {
   onOpenFiltersModal: () => void;
   onAddBookClick: () => void;
   onOpenLoans?: () => void;
+  onOpenReading?: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -79,6 +81,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenFiltersModal,
   onAddBookClick,
   onOpenLoans,
+  onOpenReading,
 }) => {
   const { t } = useI18n();
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
@@ -315,6 +318,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {tabCounts.quero_ler}
             </span>
           </button>
+
+          <ReadingFeatureGate mode="navigation" palette={palette} onNavigate={onOpenReading} />
 
           {/* Aba 4: Emprestados */}
           <button

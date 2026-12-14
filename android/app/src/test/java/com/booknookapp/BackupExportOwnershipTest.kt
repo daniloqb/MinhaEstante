@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BackupExportOwnershipTest {
+    @Test fun refusesOtherTargetsWhileAllowingTheExportersOwnExistingLease() {
+        val owner=BackupExportOwnership()
+        try {
+            SyntheticTargetLeases.holders["restore-target"]="restore-lease"
+            assertFalse(owner.acquire("export"));assertFalse(owner.acquire("export","other-target"))
+            assertTrue(owner.acquire("export","restore-target"));assertTrue(owner.release("export"))
+        }finally{SyntheticTargetLeases.holders.remove("restore-target")}
+    }
     @Test fun laterBridgeCallCanReleaseAnEqualIdWithDifferentObjectIdentity() {
         val owner = BackupExportOwnership()
         val selected = String("backup-synthetic".toCharArray())

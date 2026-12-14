@@ -6,11 +6,41 @@ import {boundedBlobStream,writeBackupZip} from '../../services/storage/backupV2/
 import type {CatalogSnapshot} from '../../services/storage/backupV2/export/types';
 import {restoreCatalogDigest} from '../../services/storage/backupV2/restore/digest';
 import {BookRepository} from '../../services/database/bookRepository';
+import {RestoreFailure} from '../../services/storage/backupV2/restore/validation';
+import {readRestoreCoverPreviews} from '../../services/storage/backupV2/restore/execution/web';
 import {demand,RestoreExecutionFailure} from '../../services/storage/backupV2/restore/execution/contracts';
 
 const scope=self as unknown as DedicatedWorkerGlobalScope;
 let stop=new AbortController();
 let peer:{runtime:Awaited<ReturnType<typeof createIsolatedWebRestore>>;authorization:object}|undefined;
+let ui:{id:string;source?:File;runtime?:Awaited<ReturnType<typeof createIsolatedWebRestore>>;plan?:Awaited<ReturnType<Awaited<ReturnType<typeof createIsolatedWebRestore>>['planner']['analyze']>>['plan'];authorization?:object}|undefined;
+const uiProgress=(stage:string,filesDone=0,filesTotal=0,bytesDone=0,bytesTotal=0,cancelable=true)=>scope.postMessage({type:'progress',value:{stage,filesDone,filesTotal,bytesDone,bytesTotal,startedAt:Date.now(),cancelable}});
+async function uiRuntime(id:string){
+  if(ui?.id===id&&ui.runtime)return ui.runtime;
+  const runtime=await createIsolatedWebRestore(`restore-synthetic-43b-${id}`,async point=>{scope.postMessage({type:'checkpoint',point});});
+  ui={id,runtime};return runtime;
+}
+async function uiCommand(id:string,command:string,file?:File,operationId?:string){
+  const rt=await uiRuntime(id);
+  if(command==='ui-fixture'){const prepared=await fixture(id);ui!.source=prepared.zip;ui!.plan=undefined;ui!.authorization=undefined;return {label:prepared.zip.name,size:prepared.zip.size,file:prepared.zip};}
+  if(command==='ui-select'){demand(file instanceof File,'SOURCE_REQUIRED');ui!.source=file;ui!.plan=undefined;ui!.authorization=undefined;return {label:file.name,size:file.size};}
+  if(command==='ui-inspect'){
+    demand(ui?.source,'SOURCE_REQUIRED');
+    return rt.planner.inspect(ui.source,{complete:false,signal:stop.signal});
+  }
+  if(command==='ui-analyze'){
+    demand(ui?.source,'SOURCE_REQUIRED');stop=new AbortController();uiProgress('inspecting',0,0,0,ui.source.size,true);
+    const value=await rt.planner.analyze(ui.source,`ui-${crypto.randomUUID()}`,{complete:true,signal:stop.signal,onProgress:e=>uiProgress(e.state,e.files,e.totalFiles,e.bytes,0,true)});
+    const covers=await readRestoreCoverPreviews(ui.source,value.inspection,stop.signal);
+    ui.plan=value.plan;uiProgress(value.inspection.validation,value.inspection.verifiedEntries.length,value.inspection.verifiedEntries.length,0,0,true);return {...value,covers};
+  }
+  if(command==='ui-authorize'){demand(ui?.source&&ui.plan,'PLAN_REQUIRED');uiProgress('authorizing');ui.authorization=await rt.executor.authorize(ui.source,ui.plan,{intent:'restore-synthetic-empty-library',signal:stop.signal});return {authorized:true};}
+  if(command==='ui-execute'){demand(ui?.authorization,'AUTHORIZATION_REQUIRED');const authorization=ui.authorization;ui.authorization=undefined;const result=await rt.executor.execute(authorization,{signal:stop.signal});return result;}
+  if(command==='ui-operations')return rt.journal.list();
+  if(command==='ui-recover'){demand(operationId,'OPERATION_REQUIRED');return rt.executor.recover(operationId);}
+  if(command==='ui-library')return rt.inspectLibrary();
+  throw new RestoreExecutionFailure('INVALID_COMMAND');
+}
 async function authorizePeer(id:string,name:string) {
   const root=await (await navigator.storage.getDirectory()).getDirectoryHandle(`restore-43b-fixture-${id}`);
   const zip=await (await root.getFileHandle('integrated-web.zip')).getFile(),runtime=await createIsolatedWebRestore(name);
@@ -97,18 +127,22 @@ async function run(id:string) {
     check('kotlin-zip-restored-to-web',restored.state==='RECONCILED');
     check('kotlin-zip-data',(await dest.domain.read()).books.length===2&&(await dest.domain.read()).attachments.length===3);
   }
-  return {checks:checks.length,passed:checks.filter(c=>c.passed).length,failures:checks.filter(c=>!c.passed).map(c=>c.name),source:'prepareExport/writeBackupZip',namespace:name};
+  return {checks:checks.length,passed:checks.filter(c=>c.passed).length,failures:checks.filter(c=>!c.passed).map(c=>c.name),results:checks,source:'prepareExport/writeBackupZip',namespace:name};
 }
 async function proof(id:string) {
   const rt=await createIsolatedWebRestore(`restore-synthetic-43b-${id}`),baseline=await rt.records.get<{operationId:string;digest:string}>('diagnostic-baseline');
   demand(baseline,'BASELINE_REQUIRED');const r=await rt.executor.recover(baseline.operationId),digest=await restoreCatalogDigest(await rt.domain.read());
   return {snapshot:digest,verified:r.state==='RECONCILED'?'verified':r.state,preserved:digest===baseline.digest};
 }
+let running=false;
 scope.onmessage=event=>{
   if(event.data.type==='cancel'){stop.abort();return;}
-  const {requestId,id,command,name}=event.data;stop=new AbortController();
-  const work=command==='proof'?proof(id):command==='peer-authorize'?authorizePeer(id,name):command==='peer-execute'
+  const {requestId,id,command,name,file,operationId}=event.data;
+  if(running){scope.postMessage({type:'failed',requestId,code:'OPERATION_CONFLICT'});return;}
+  running=true;stop=new AbortController();
+  const work=command.startsWith('ui-')?uiCommand(id,command,file,operationId):command==='proof'?proof(id):command==='peer-authorize'?authorizePeer(id,name):command==='peer-execute'
     ? (async()=>{demand(peer,'AUTHORIZATION_REQUIRED');const r=await peer.runtime.executor.execute(peer.authorization,{signal:stop.signal});return {state:r.state};})():run(id);
   void work.then(value=>scope.postMessage({type:'complete',requestId,value}))
-    .catch(error=>scope.postMessage({type:'failed',requestId,code:error instanceof RestoreExecutionFailure?error.code:'DIAGNOSTIC_FAILED'}));
+    .catch(error=>scope.postMessage({type:'failed',requestId,code:error instanceof RestoreExecutionFailure || error instanceof RestoreFailure?error.code:'DIAGNOSTIC_FAILED'}))
+    .finally(()=>{running=false;});
 };

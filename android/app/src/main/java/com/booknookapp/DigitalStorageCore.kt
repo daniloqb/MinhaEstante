@@ -9,12 +9,23 @@ import java.util.concurrent.locks.ReentrantLock
 
 internal class StorageFailure(val code: String) : IOException(code)
 internal data class ImportSpec(val operationId: String, val source: String, val tree: String,
-    val filename: String, val mime: String, val declaredSize: Long?, val format: String, val category: String)
+    val filename: String, val mime: String, val declaredSize: Long?, val format: String, val category: String,
+    val catalogId: String = "", val bookId: Long = 0, val bookUuid: String = "")
 internal data class ImportRecord(val spec: ImportSpec, val token: String = UUID.randomUUID().toString(),
     var stage: String = "PREPARING", var parent: String = "", var uri: String = "",
     var size: Long = 0, var hash: String = "", var error: String = "", var link: String = "",
     val createdAt: Long = System.currentTimeMillis(), var updatedAt: Long = createdAt,
     var expectedSize: Long = 0, var expectedHash: String = "")
+/** Restore receipts are not AttachmentLinkIntent. Keep the journal intact and omit only
+ * completed, native restore receipts from the presentation's import-recovery context.
+ * Incomplete or catalog-owned imports must still expose their intent and fail closed.
+ */
+internal fun ImportRecord.attachmentLinkIntent(): String? {
+    if (link.isEmpty()) return null
+    val restored = spec.source == "restore-entry-${spec.operationId}" && spec.catalogId.isEmpty()
+        && spec.bookId == 0L && spec.bookUuid.isEmpty()
+    return if (stage == "COMPLETED" && restored) null else link
+}
 internal data class CopyDigest(val size: Long, val sha256: String, val tail: ByteArray)
 internal interface MetadataFiles {
     fun read(key: String): ByteArray?
@@ -25,13 +36,14 @@ internal interface MetadataFiles {
 /** Versioned, bounded technical metadata. Media bytes never enter this codec. */
 internal class ImportJournal(private val files: MetadataFiles) {
     private fun key(id: String) = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
+    @Synchronized fun encoded(id: String): ByteArray? = files.read(key(id))
     @Synchronized fun read(id: String): ImportRecord? = files.read(key(id))?.let { decode(it) }
     @Synchronized fun all(): List<ImportRecord> = files.keys().mapNotNull { files.read(it)?.let(::decode) }
     @Synchronized fun save(r: ImportRecord) {
         r.updatedAt = System.currentTimeMillis()
         val out = ByteArrayOutputStream()
         DataOutputStream(out).use { d ->
-            d.writeInt(2)
+            d.writeInt(if(r.spec.catalogId.isEmpty())2 else 3)
             listOf(r.spec.operationId, r.spec.source, r.spec.tree, r.spec.filename, r.spec.mime,
                 r.spec.format, r.spec.category, r.token, r.stage, r.parent, r.uri, r.hash, r.error, r.link).forEach {
                 if (it.toByteArray(Charsets.UTF_8).size > 16000) throw StorageFailure("INVALID_FILE")
@@ -39,6 +51,7 @@ internal class ImportJournal(private val files: MetadataFiles) {
             }
             d.writeLong(r.spec.declaredSize ?: -1); d.writeLong(r.size); d.writeLong(r.createdAt); d.writeLong(r.updatedAt)
             d.writeLong(r.expectedSize); d.writeUTF(r.expectedHash)
+            if(r.spec.catalogId.isNotEmpty()){d.writeUTF(r.spec.catalogId); d.writeLong(r.spec.bookId); d.writeUTF(r.spec.bookUuid)}
         }
         files.write(key(r.spec.operationId), out.toByteArray())
     }
@@ -46,12 +59,13 @@ internal class ImportJournal(private val files: MetadataFiles) {
         if (bytes.size > 256000) throw StorageFailure("RECOVERY_REQUIRED")
         DataInputStream(ByteArrayInputStream(bytes)).use { d ->
             val version = d.readInt()
-            if (version !in 1..2) throw StorageFailure("RECOVERY_REQUIRED")
+            if (version !in 1..3) throw StorageFailure("RECOVERY_REQUIRED")
             val s = (0..13).map { d.readUTF() }
             val declared = d.readLong().takeIf { it >= 0 }; val size = d.readLong()
             val created = d.readLong(); val updated = d.readLong()
             val record = ImportRecord(ImportSpec(s[0],s[1],s[2],s[3],s[4],declared,s[5],s[6]),s[7],s[8],s[9],s[10],size,s[11],s[12],s[13],created,updated)
             if (version >= 2) { record.expectedSize=d.readLong(); record.expectedHash=d.readUTF() }
+            if (version >= 3) return@use record.copy(spec=record.spec.copy(catalogId=d.readUTF(), bookId=d.readLong(), bookUuid=d.readUTF()))
             record
         }
     } catch (e: Exception) { throw StorageFailure("RECOVERY_REQUIRED") }
@@ -131,9 +145,11 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
             } finally {cancelled.remove(requestId,stop)}
         }
     }
-    fun import(spec: ImportSpec, progress: (String,Long,Long?) -> Unit = {_,_,_->}): ImportRecord = locked(spec.operationId) {
+    fun import(spec: ImportSpec, progress: (String,Long,Long?) -> Unit = {_,_,_->}):ImportRecord = import(spec,null,progress)
+    fun import(spec: ImportSpec,sourceProof:Pair<Long,String>?,progress:(String,Long,Long?)->Unit={_,_,_->}): ImportRecord = locked(spec.operationId) {
         val prior = journal.read(spec.operationId)
-        if (prior != null && (prior.spec.source != spec.source || prior.spec.format != spec.format || prior.spec.category != spec.category)) throw StorageFailure("OPERATION_CONFLICT")
+        if (prior != null && (prior.spec.source != spec.source || prior.spec.format != spec.format || prior.spec.category != spec.category || (prior.spec.catalogId.isNotEmpty() && prior.spec.tree != spec.tree)
+            || prior.spec.catalogId != spec.catalogId || prior.spec.bookId != spec.bookId || prior.spec.bookUuid != spec.bookUuid)) throw StorageFailure("OPERATION_CONFLICT")
         val r = prior ?: ImportRecord(spec).also(journal::save)
         val stop = cancelled.computeIfAbsent(spec.operationId) { AtomicBoolean() }
         var lastReport = 0L
@@ -174,7 +190,12 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
             backend.source(r.spec).use { BasicMediaValidation.validate(it,r.spec.format,stop::get) }
             if (r.uri.isEmpty()) {
                 // Persist the source fingerprint and unique token BEFORE creating media bytes.
-                val expected = backend.source(r.spec).use { IncrementalCopy.digest(it,cancelled=stop::get) }
+                // A verified backup descriptor supplies the expected fingerprint. Ingress and managed readback
+                // still hash every byte; ordinary imports keep their existing source fingerprint pass.
+                val expected = sourceProof?.let{(size,hash)->
+                    if(size<=0||!hash.matches(Regex("[a-f0-9]{64}")))throw StorageFailure("INTEGRITY_MISMATCH")
+                    CopyDigest(size,hash,byteArrayOf())
+                } ?: backend.source(r.spec).use { IncrementalCopy.digest(it,cancelled=stop::get) }
                 if (expected.size <= 0 || (r.spec.declaredSize != null && expected.size != r.spec.declaredSize)) throw StorageFailure("INTEGRITY_MISMATCH")
                 r.expectedSize=expected.size; r.expectedHash=expected.sha256
                 r.parent = backend.parent(r.spec.tree,r.spec.category)

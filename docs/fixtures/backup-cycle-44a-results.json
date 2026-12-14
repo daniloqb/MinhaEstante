@@ -1,0 +1,604 @@
+{
+  "synthetic": true,
+  "phase": "4.4A",
+  "date": "2026-11-03",
+  "decision": "NO-GO 4.4B; partial 4.4A",
+  "delivery": "test-opfs + controlled transfer; external picker not homologated",
+  "cycles": [
+    {
+      "artifact": "chrome-audio-chrome-restore.json",
+      "source": "chrome-audio",
+      "destination": "chrome",
+      "status": "equivalent",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 1,
+          "positions": 1,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 1,
+          "positions": 1,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "beforeIdentitiesSha256": "e674f8338de091a8f5ccc400fa52e2f89bc6b3fd57df6a27635973d32412c9d0",
+      "afterIdentitiesSha256": "e674f8338de091a8f5ccc400fa52e2f89bc6b3fd57df6a27635973d32412c9d0",
+      "states": [
+        {
+          "operationId": "restore-b24e9a50-0342-49be-ac90-62cb92210c93",
+          "state": "RECONCILED"
+        }
+      ],
+      "selection": "CDP file input",
+      "interaction": null,
+      "touchReport": null,
+      "cancelPicker": null
+    },
+    {
+      "artifact": "chrome-both-android-restore.json",
+      "source": "chrome-both",
+      "destination": "android",
+      "status": "equivalent",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "beforeIdentitiesSha256": "851173eb4ca0f1fb047b377fb07a2268295c4ab8b3b4dd7173db9cf124f85740",
+      "afterIdentitiesSha256": "851173eb4ca0f1fb047b377fb07a2268295c4ab8b3b4dd7173db9cf124f85740",
+      "states": [
+        {
+          "operationId": "restore-a0054ca1-d75b-4ddf-8349-2ad1ef1ac724",
+          "state": "RECONCILED"
+        }
+      ],
+      "selection": "SAF manual",
+      "interaction": "DOM/CDP na WebView real",
+      "touchReport": null,
+      "cancelPicker": null
+    },
+    {
+      "artifact": "chrome-both-chrome-restore.json",
+      "source": "chrome-both",
+      "destination": "chrome",
+      "status": "equivalent",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "beforeIdentitiesSha256": "78c56520704d9628bdc531b5b80500a6120dd06ba77f92e86ffdd4582eefc89d",
+      "afterIdentitiesSha256": "78c56520704d9628bdc531b5b80500a6120dd06ba77f92e86ffdd4582eefc89d",
+      "states": [
+        {
+          "operationId": "restore-d572ba27-6a0b-4495-b423-b71ef8a2c663",
+          "state": "RECONCILED"
+        }
+      ],
+      "selection": "CDP file input",
+      "interaction": null,
+      "touchReport": null,
+      "cancelPicker": null
+    },
+    {
+      "artifact": "chrome-both-firefox-restore.json",
+      "source": "chrome-both",
+      "destination": "firefox",
+      "status": "equivalent",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "beforeIdentitiesSha256": "8d13d0b0354cea7080268be481efcceeee3a5df6fcc45f04dbc0d1cc15f75ceb",
+      "afterIdentitiesSha256": "8d13d0b0354cea7080268be481efcceeee3a5df6fcc45f04dbc0d1cc15f75ceb",
+      "states": [
+        {
+          "operationId": "restore-4e16cdf5-f181-4a87-a719-37999901631a",
+          "state": "RECONCILED"
+        }
+      ],
+      "selection": "DataTransfer into file input",
+      "interaction": null,
+      "touchReport": null,
+      "cancelPicker": null
+    },
+    {
+      "artifact": "chrome-ebook-chrome-restore.json",
+      "source": "chrome-ebook",
+      "destination": "chrome",
+      "status": "equivalent",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 2,
+          "positions": 2,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 2,
+          "positions": 2,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "beforeIdentitiesSha256": "09f81b765af391530a1e4288ccbd8161bebeded210f66d1acc5a1de5d4662b97",
+      "afterIdentitiesSha256": "09f81b765af391530a1e4288ccbd8161bebeded210f66d1acc5a1de5d4662b97",
+      "states": [
+        {
+          "operationId": "restore-d3cb61e1-cfa6-447e-ace8-42dbb9365b54",
+          "state": "RECONCILED"
+        }
+      ],
+      "selection": "CDP file input",
+      "interaction": null,
+      "touchReport": null,
+      "cancelPicker": null
+    },
+    {
+      "artifact": "firefox-both-android-restore.json",
+      "source": "firefox-both",
+      "destination": "android",
+      "status": "equivalent",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "beforeIdentitiesSha256": "2ea79b0b7112352d906d372d0b1792ea16adba7e43430104680bcd923ee509cb",
+      "afterIdentitiesSha256": "2ea79b0b7112352d906d372d0b1792ea16adba7e43430104680bcd923ee509cb",
+      "states": [
+        {
+          "operationId": "restore-a540a118-41ce-47d3-a4a7-617d51a21c6d",
+          "state": "RECONCILED"
+        }
+      ],
+      "selection": "SAF manual",
+      "interaction": "Fluxo executado por toque pelo usuário; comparação CDP somente leitura",
+      "touchReport": "Concluído; capas e histórico visíveis",
+      "cancelPicker": {
+        "phase": "cancelled",
+        "responsive": true,
+        "manualReport": "Cancelamento exibido; tela utilizável",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      }
+    },
+    {
+      "artifact": "firefox-both-chrome-restore.json",
+      "source": "firefox-both",
+      "destination": "chrome",
+      "status": "equivalent",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "beforeIdentitiesSha256": "2ad5721c0557527b98f8e0317d2593f61e40cce60d9d2a5101fdbe56ed5ffc7b",
+      "afterIdentitiesSha256": "2ad5721c0557527b98f8e0317d2593f61e40cce60d9d2a5101fdbe56ed5ffc7b",
+      "states": [
+        {
+          "operationId": "restore-4a199845-4163-486e-bb89-493eb1cff299",
+          "state": "RECONCILED"
+        }
+      ],
+      "selection": "CDP file input",
+      "interaction": null,
+      "touchReport": null,
+      "cancelPicker": null
+    },
+    {
+      "artifact": "firefox-both-firefox-restore.json",
+      "source": "firefox-both",
+      "destination": "firefox",
+      "status": "equivalent",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "beforeIdentitiesSha256": "f5842b3deb15e1f10ee6ac6346705ae3f04038eda0634935f5c5af03ee4aab40",
+      "afterIdentitiesSha256": "f5842b3deb15e1f10ee6ac6346705ae3f04038eda0634935f5c5af03ee4aab40",
+      "states": [
+        {
+          "operationId": "restore-26a6c452-fa19-4da7-a1a3-f6ecee97a4d9",
+          "state": "RECONCILED"
+        }
+      ],
+      "selection": "DataTransfer into file input",
+      "interaction": null,
+      "touchReport": null,
+      "cancelPicker": null
+    }
+  ],
+  "pwa": [
+    {
+      "artifact": "chrome-both-pwa-installed.json",
+      "stage": "installed",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "zipSha256": "7789e8419c2cb9fcd7562b6317744dc3a641380a8f6ade0246b6268f41fd10ab"
+    },
+    {
+      "artifact": "chrome-both-pwa-offline.json",
+      "stage": "offline",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "zipSha256": "7789e8419c2cb9fcd7562b6317744dc3a641380a8f6ade0246b6268f41fd10ab"
+    },
+    {
+      "artifact": "chrome-both-pwa-reopened-recovery.json",
+      "stage": "reopened-recovery",
+      "integrity": "verified",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "zipSha256": "7789e8419c2cb9fcd7562b6317744dc3a641380a8f6ade0246b6268f41fd10ab"
+    }
+  ],
+  "executorCodecFixture": {
+    "checks": 33,
+    "passed": 33,
+    "failures": [],
+    "results": [
+      {
+        "name": "commit-reconciled",
+        "passed": true
+      },
+      {
+        "name": "three-books",
+        "passed": true
+      },
+      {
+        "name": "three-covers",
+        "passed": true
+      },
+      {
+        "name": "three-media",
+        "passed": true
+      },
+      {
+        "name": "three-positions",
+        "passed": true
+      },
+      {
+        "name": "sessions-preserved",
+        "passed": true
+      },
+      {
+        "name": "progress-preserved",
+        "passed": true
+      },
+      {
+        "name": "bibliography-possession-modalities-status",
+        "passed": true
+      },
+      {
+        "name": "bibliography-possession-modalities-status",
+        "passed": true
+      },
+      {
+        "name": "bibliography-possession-modalities-status",
+        "passed": true
+      },
+      {
+        "name": "numeric-book-ids-remapped",
+        "passed": true
+      },
+      {
+        "name": "new-managed-identities",
+        "passed": true
+      },
+      {
+        "name": "readback-size-sha-format",
+        "passed": true
+      },
+      {
+        "name": "readback-size-sha-format",
+        "passed": true
+      },
+      {
+        "name": "readback-size-sha-format",
+        "passed": true
+      },
+      {
+        "name": "readback-size-sha-format",
+        "passed": true
+      },
+      {
+        "name": "readback-size-sha-format",
+        "passed": true
+      },
+      {
+        "name": "readback-size-sha-format",
+        "passed": true
+      },
+      {
+        "name": "recovery-after-reopen",
+        "passed": true
+      },
+      {
+        "name": "repeated-recovery",
+        "passed": true
+      },
+      {
+        "name": "recovery-no-duplicates",
+        "passed": true
+      },
+      {
+        "name": "failure-after-files",
+        "passed": true
+      },
+      {
+        "name": "atomic-after-files",
+        "passed": true
+      },
+      {
+        "name": "recovery-after-files",
+        "passed": true
+      },
+      {
+        "name": "failure-after-commit",
+        "passed": true
+      },
+      {
+        "name": "atomic-after-commit",
+        "passed": true
+      },
+      {
+        "name": "recovery-after-commit",
+        "passed": true
+      },
+      {
+        "name": "concurrent-catalog-blocked",
+        "passed": true
+      },
+      {
+        "name": "concurrent-book-preserved",
+        "passed": true
+      },
+      {
+        "name": "precommit-cancel",
+        "passed": true
+      },
+      {
+        "name": "cancel-domain-empty",
+        "passed": true
+      },
+      {
+        "name": "kotlin-zip-restored-to-web",
+        "passed": true
+      },
+      {
+        "name": "kotlin-zip-data",
+        "passed": true
+      }
+    ],
+    "source": "prepareExport/writeBackupZip",
+    "namespace": "restore-synthetic-43b-fcde9243-247a-46d2-aa29-6accb8d1fe46"
+  },
+  "tests": {
+    "vitest": {
+      "tests": 1090,
+      "files": 48,
+      "failed": 0
+    },
+    "jvm": {
+      "tests": 98,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "androidInstrumented": {
+      "tests": 3,
+      "failed": 0,
+      "runner": "preexisting restoretest.test; real device"
+    }
+  }
+}

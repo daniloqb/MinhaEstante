@@ -1,3 +1,4 @@
+import {ReadingFeatureGate} from './components/ReadingFeatureGate';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Book,
@@ -322,6 +323,16 @@ export const App: React.FC = () => {
             await BookStorage.saveAllBooksToDatabase(fallbackBooks);
             loadedBooks = await BookStorage.loadBooksFromDatabase();
           }
+        }
+        if (__ATTACHMENTS_DEV_BUILD__) {
+          const {Capacitor}=await import('@capacitor/core');
+          if(Capacitor.getPlatform()==='android'&&Capacitor.isPluginAvailable('BackupRestoreExecution')) {
+            try {const {recoverHybridOperations}=await import('./services/storage/backupHybrid/android');await recoverHybridOperations();}
+            catch {const {hybridMessages}=await import('./services/storage/backupHybrid/messages');if(active)setToastMessage(hybridMessages(locale).blocked);}
+          }
+          const {recoverPdfReading}=await import('./services/reader/startup');
+          try {await recoverPdfReading(loadedBooks.map(book=>book.id));}
+          catch {const {pdfMessages}=await import('./services/reader/messages');if(active)setToastMessage(pdfMessages(locale).saveError);}
         }
         if (active) {
           setBooks(loadedBooks);
@@ -1156,8 +1167,11 @@ export const App: React.FC = () => {
               onOpenFiltersModal={() => handleOpenFilterModal(true)}
               onAddBookClick={() => handleBottomTabChange('BUSCAR')}
               onOpenLoans={() => handleBottomTabChange('EMPRESTADOS')}
+              onOpenReading={() => handleBottomTabChange('LENDO')}
             />
           )}
+
+          {currentTab === 'LENDO' && <ReadingFeatureGate mode="screen" palette={palette} books={books} onSelectBook={handleOpenBookDetail} />}
 
           {currentTab === 'EMPRESTADOS' && (
             <LoansScreen

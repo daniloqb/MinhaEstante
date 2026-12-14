@@ -12,6 +12,15 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.*
 
 class DigitalStorageCoreTest {
+    @Test fun verifiedBackupProofAvoidsAnotherSourcePassButStillRejectsChangedBytes(){Fixture().use{f->
+        var opens=0;f.backend.sources["source"]={opens++;pdf.inputStream()}
+        val stored=f.engine().import(spec(),sourceProof=pdf.size.toLong() to sha(pdf))
+        assertEquals("FILE_READY",stored.stage);assertEquals(2,opens) // format validation + hashed ingress
+        assertEquals(sha(pdf),f.engine().verify(stored.token).sha256)
+        val changed=pdf.copyOf().also{it[12]=(it[12].toInt() xor 1).toByte()};f.backend.sources["source"]={changed.inputStream()}
+        try{f.engine().import(spec("changed-backup"),sourceProof=pdf.size.toLong() to sha(pdf));fail("changed bytes accepted")}
+        catch(e:StorageFailure){assertEquals("INTEGRITY_MISMATCH",e.code)}
+    }}
     private val pdf="%PDF-1.4\n1 0 obj <<>> endobj\n%%EOF\n".toByteArray()
     private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
     private class DiskMetadata(val root:File):MetadataFiles{
@@ -69,6 +78,22 @@ class DigitalStorageCoreTest {
     }
     private fun spec(id:String="operation-1",format:String="pdf",size:Long?=pdf.size.toLong())=
         ImportSpec(id,"source","tree-1","original.$format",canonicalMime(format),size,format,if(format in setOf("pdf","epub"))"ebook"else"audiobook")
+    @Test fun completedRestoreReceiptIsNotAnImportIntentAndItsJournalBytesRemainIntact(){Fixture().use{f->
+        val s=spec().let { it.copy(source="restore-entry-${it.operationId}") }
+        val receipt="""{"attachmentId":"restored-attachment","bookId":1,"type":"ebook","format":"pdf"}"""
+        val record=ImportRecord(s,stage="COMPLETED",link=receipt)
+        f.journal.save(record)
+        val before=f.journal.encoded(s.operationId)!!
+        val reopened=f.journal.read(s.operationId)!!
+        assertNull(reopened.attachmentLinkIntent())
+        assertEquals(receipt,reopened.link)
+        assertArrayEquals(before,f.journal.encoded(s.operationId))
+        for(stage in listOf("FILE_READY","LINKING","RECOVERY_REQUIRED")) {
+            assertEquals(receipt,reopened.copy(stage=stage).attachmentLinkIntent())
+        }
+        assertEquals(receipt,reopened.copy(spec=s.copy(source="source")).attachmentLinkIntent())
+        assertEquals(receipt,reopened.copy(spec=s.copy(catalogId="B",bookId=1,bookUuid="book-B")).attachmentLinkIntent())
+    }}
     private fun failure(expected:String,action:()->Unit){try{action();fail("Expected $expected")}catch(e:StorageFailure){assertEquals(expected,e.code)}}
     private fun epub():ByteArray{
         val out=ByteArrayOutputStream()
@@ -84,6 +109,31 @@ class DigitalStorageCoreTest {
         fun box(type:String,body:ByteArray):ByteArray{val out=ByteArrayOutputStream();DataOutputStream(out).use{it.writeInt(body.size+8);it.writeBytes(type);it.write(body)};return out.toByteArray()}
         return box("ftyp","M4A \u0000\u0000\u0000\u0000isom".toByteArray())+box("moov","soun mp4a".toByteArray())+box("mdat",ByteArray(100))
     }
+    @Test fun catalogIntentSurvivesReopenAndRejectsAnotherBookOrTreeForTheSameOperation(){Fixture().use{f->
+        f.backend.sources["source"]={pdf.inputStream()}
+        val owned=spec().copy(catalogId="catalog-B",bookId=3,bookUuid="new-B")
+        val imported=f.engine().import(owned)
+        val reopened=ImportJournal(DiskMetadata(File(f.root,"journal"))).read(owned.operationId)!!
+        assertEquals(owned,reopened.spec);assertEquals(imported.hash,reopened.hash)
+        failure("OPERATION_CONFLICT"){f.engine().import(owned.copy(catalogId="catalog-C"))}
+        failure("OPERATION_CONFLICT"){f.engine().import(owned.copy(bookUuid="foreign"))}
+        failure("OPERATION_CONFLICT"){f.engine().import(owned.copy(bookId=4))}
+        failure("OPERATION_CONFLICT"){f.engine().import(owned.copy(tree="tree-C"))}
+        assertEquals(1,f.backend.creates)
+    }}
+    @Test fun legacyJournalVersionsRemainReadableWithoutInventingCatalogOwnership(){Fixture().use{f->
+        for(version in 1..2) {
+            val out=ByteArrayOutputStream();DataOutputStream(out).use { d ->
+                d.writeInt(version)
+                listOf("legacy-$version","source","tree","file.pdf","application/pdf","pdf","ebook","token","COMPLETED","parent","uri","a".repeat(64),"","link").forEach(d::writeUTF)
+                listOf(10L,10L,1L,2L).forEach(d::writeLong)
+                if(version==2){d.writeLong(10);d.writeUTF("a".repeat(64))}
+            }
+            f.metadata.write(sha("legacy-$version".toByteArray()),out.toByteArray())
+            val r=f.journal.read("legacy-$version")!!
+            assertEquals("COMPLETED",r.stage);assertEquals("",r.spec.catalogId);assertEquals(0L,r.spec.bookId)
+        }
+    }}
     @Test fun sha256KnownVectorAndBoundedBuffer(){
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",IncrementalCopy.digest("abc".byteInputStream()).sha256)
         var remaining=100L*1024*1024;var maxRead=0

@@ -1,3 +1,6 @@
+import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
+import {LibraryReadingHistoryGate} from '../components/LibraryReadingHistoryGate';
+import {PdfReaderGate} from '../components/PdfReaderGate';
 import React, { useState, useEffect } from 'react';
 import { Book, ReadingStatus, BookFormat, getBookFormats, updateBookFormats, isBookOwned, formatFormatNames } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
@@ -65,6 +68,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
   onReturnBook,
 }) => {
   const [isDescExpanded, setIsDescExpanded] = useState(false);
+  const [readingRevision,setReadingRevision]=useState(0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isAiSummaryOpen, setIsAiSummaryOpen] = useState(false);
   const [isShoppingOpen, setIsShoppingOpen] = useState(false);
@@ -693,7 +697,10 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
           )}
         </PaperCard>
 
-        <DigitalAttachmentsGate key={`${book.id}:${book.uuid}`} book={book} palette={palette} />
+        <PdfReaderGate key={`pdf:${book.id}:${book.uuid}`} book={book} palette={palette} revision={readingRevision} onClosed={()=>setReadingRevision(n=>n+1)} />
+        <ReadingFeatureGate mode="detail" book={book} palette={palette} revision={readingRevision} onChanged={()=>setReadingRevision(n=>n+1)} />
+        <LibraryReadingHistoryGate key={`history:${book.id}:${readingRevision}`} bookId={book.id} palette={palette} />
+        <DigitalAttachmentsGate key={`${book.id}:${book.uuid}`} book={book} palette={palette} onChanged={()=>setReadingRevision(n=>n+1)} />
 
         {/* Card de Empréstimo Ativo */}
         {book.emprestimo && !book.emprestimo.devolvido && (

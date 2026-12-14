@@ -1,3 +1,5 @@
+import { restoredCatalogActive } from '../services/library/activeCatalog';
+import { libraryMessages } from '../services/library/messages';
 import { useEffect, useId, useMemo, useRef, useSyncExternalStore } from 'react';
 import { AlertCircle, BookOpen, CheckCircle, Headphones, LoaderCircle, RefreshCw, Upload } from 'lucide-react';
 import type { Book } from '../types/book';
@@ -182,10 +184,11 @@ export function DigitalAttachmentsView({ state, palette, locale, t, loadingText,
     </PaperCard>
   </section>;
 }
-export default function DigitalAttachmentsSection({ book, palette }: { book: Book; palette: WoodPalette }) {
+export default function DigitalAttachmentsSection({ book, palette, onChanged }: { book: Book; palette: WoodPalette; onChanged?:()=>void }) {
   const { t, locale } = useI18n();
   const presentation = useMemo(() => attachmentsPresentation(book), [book.id, book.uuid]);
   const state = useSyncExternalStore(presentation.subscribe, presentation.getSnapshot, presentation.getSnapshot);
+  useEffect(()=>{onChanged?.();},[state.items]);
   useEffect(() => {
     void presentation.refresh();
     const refresh = () => { if (document.visibilityState === 'visible') void presentation.refresh(); };
@@ -198,7 +201,9 @@ export default function DigitalAttachmentsSection({ book, palette }: { book: Boo
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void presentation.refresh(); }, 2500);
     return () => clearInterval(timer);
   }, [presentation, pending, !!state.busy]);
-  return <DigitalAttachmentsView state={state} palette={palette} locale={locale} t={t.attachments} loadingText={t.common.loading}
+  const text = restoredCatalogActive() ? {...t.attachments,
+    backupNotice: `${libraryMessages[locale].mediaLimit} ${libraryMessages[locale].backupLimit}`} : t.attachments;
+  return <DigitalAttachmentsView state={state} palette={palette} locale={locale} t={text} loadingText={t.common.loading}
     onAdd={type => { void presentation.add(type); }} onConfigure={() => { void presentation.configure(); }}
     onCancel={presentation.cancel} onRefresh={() => { void presentation.refresh(); }} onReplace={type => { void presentation.replace(type); }}
     onDetach={type => { void presentation.requestDetach(type); }} onVerify={type => { void presentation.verify(type); }}

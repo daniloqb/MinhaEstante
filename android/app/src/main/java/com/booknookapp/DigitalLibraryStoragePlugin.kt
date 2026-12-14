@@ -29,6 +29,10 @@ import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
+/** The owned library resolver supplies this only after checking native selection and catalog ownership. */
+internal data class CatalogStorageContext(val id: String, val tree: String, val engine: DigitalStorageEngine,
+    val validateBook: (Long, String) -> Unit, val validateLink: (ImportRecord, JSONObject, Boolean) -> Unit)
+
 /** SAF metadata, grants, bounded native I/O and durable journal. No bibliographic rules. */
 @CapacitorPlugin(name = "DigitalLibraryStorage")
 class DigitalLibraryStoragePlugin : Plugin() {
@@ -38,10 +42,40 @@ class DigitalLibraryStoragePlugin : Plugin() {
     @Volatile private var pickerPending = false
     private val development get() = BuildConfig.DEBUG && context.packageName == "com.booknookapp.dev"
     private val io = Executors.newFixedThreadPool(2)
+    internal val catalogActivityMonitor=Any()
+    @Volatile internal var librarySwitchBlocked: (() -> Boolean)? = null
+    private val acceptedStorageCalls=java.util.concurrent.atomic.AtomicInteger()
+    internal fun libraryStorageBusy() = pickerPending || acceptedStorageCalls.get()>0
+    /** Internal, read-only reader lease. The existing catalog/storage fence remains held
+     * until the renderer has released its descriptor. No URI is accepted from JavaScript. */
+    internal class ReaderDocument(val descriptor: android.os.ParcelFileDescriptor, private val release: () -> Unit) : AutoCloseable {
+        private val closed=java.util.concurrent.atomic.AtomicBoolean()
+        override fun close() { if(closed.compareAndSet(false,true))try{descriptor.close()}finally{release()} }
+    }
+    internal fun openReaderDocument(call: PluginCall, binding: (String?,DigitalStorageEngine) -> ImportRecord): ReaderDocument {
+        synchronized(catalogActivityMonitor) {
+            if(librarySwitchBlocked?.invoke()==true)throw StorageFailure("OPERATION_CONFLICT")
+            acceptedStorageCalls.incrementAndGet()
+        }
+        try {
+            val resolve=resolveCatalogStorage ?: throw StorageFailure("UNSUPPORTED_OPERATION")
+            val catalog=resolve(call)
+            val record=binding(catalog?.id,catalog?.engine ?: originalStorage)
+            val descriptor=resolver.openFileDescriptor(Uri.parse(record.uri),"r") ?: throw StorageFailure("FILE_UNAVAILABLE")
+            return ReaderDocument(descriptor) {acceptedStorageCalls.decrementAndGet()}
+        } catch(e:Exception) {acceptedStorageCalls.decrementAndGet();throw e}
+    }
     private data class DevFault(val mode: String, val after: Long)
     private val devFaults=ConcurrentHashMap<String,DevFault>()
     private val currentFault=ThreadLocal<DevFault?>()
-    private val storage by lazy { DigitalStorageEngine(ImportJournal(AndroidMetadataFiles(File(context.filesDir,"digital-storage-v1"))), backend, ::code,
+    private val importJournal by lazy { ImportJournal(AndroidMetadataFiles(File(context.filesDir,"digital-storage-v1"))) }
+    @Volatile internal var resolveCatalogStorage: ((PluginCall) -> CatalogStorageContext?)? = null
+    @Volatile internal var isEmptyCatalog: ((String)->Boolean)? = null
+    private fun emptyCatalog(target:String)=isEmptyCatalog?.invoke(target)==true
+    private val requestCatalog = ThreadLocal<CatalogStorageContext?>()
+    private val catalogEngines = ConcurrentHashMap<String, Pair<ImportJournal, DigitalStorageEngine>>()
+    private val storage get() = requestCatalog.get()?.engine ?: originalStorage
+    private val originalStorage by lazy { DigitalStorageEngine(importJournal, backend, ::code,
         checkpoint = { point -> if(development && currentFault.get()?.mode==point)throw StorageFailure("RECOVERY_REQUIRED") }) }
 
     private class SafError(val code: String) : Exception(code)
@@ -54,7 +88,7 @@ class DigitalLibraryStoragePlugin : Plugin() {
         var cause: Throwable?=error
         while(cause!=null){if(cause is android.system.ErrnoException && cause.errno==android.system.OsConstants.ENOSPC)return "INSUFFICIENT_SPACE";cause=cause.cause}
         return when (error) {
-        is StorageFailure -> error.code
+        is StorageFailure -> if(error.code=="OWNERSHIP_MISMATCH")"INVALID_REFERENCE" else error.code
         is SafError -> error.code
         is SecurityException -> "PERMISSION_DENIED"
         is FileNotFoundException -> "FILE_NOT_FOUND"
@@ -68,10 +102,19 @@ class DigitalLibraryStoragePlugin : Plugin() {
         try { call.resolve(obj("status" to "success", "value" to work())); event("SUCCESS_${call.methodName}") }
         catch (error: Exception) { val safeCode = code(error); call.resolve(fail(safeCode)); event(safeCode) }
     }
-    private fun asyncAnswer(call: PluginCall, work: ()->JSObject) { io.execute {
-        currentFault.set(if(development)call.getString("operationId")?.let{devFaults[it]}else null)
-        try{answer(call,work)}finally{currentFault.remove()}
-    } }
+    private fun asyncAnswer(call: PluginCall, work: ()->JSObject) {
+        synchronized(catalogActivityMonitor) {
+            if(librarySwitchBlocked?.invoke()==true) {call.resolve(fail("OPERATION_CONFLICT"));return}
+            acceptedStorageCalls.incrementAndGet()
+        }
+        try { io.execute {
+            currentFault.set(if(development)call.getString("operationId")?.let{devFaults[it]}else null)
+            try { answer(call) {
+                requestCatalog.set(resolveCatalogStorage?.invoke(call))
+                work()
+            } } finally {requestCatalog.remove();currentFault.remove();acceptedStorageCalls.decrementAndGet()}
+        } } catch(e:Exception) {acceptedStorageCalls.decrementAndGet();call.resolve(fail(code(e)))}
+    }
     private fun requireInteraction(call: PluginCall) {
         if (call.getString("interaction") != "user-initiated") throw SafError("PERMISSION_REQUIRED")
     }
@@ -115,8 +158,8 @@ class DigitalLibraryStoragePlugin : Plugin() {
         // A null cursor alone does not prove that the provider is unavailable.
         throw SafError("FILE_UNAVAILABLE")
     }
-    private fun configuration(): JSObject {
-        val token = prefs.getString("active", null)
+    private fun configuration(selectedTree: String? = prefs.getString("active", null)): JSObject {
+        val token = selectedTree
             ?: return obj("configuration" to obj("state" to "not-configured"), "state" to "not-configured",
                 "read" to false, "write" to false, "persistedRead" to false, "persistedWrite" to false,
                 "canCreate" to false, "needsReconfiguration" to true)
@@ -155,13 +198,22 @@ class DigitalLibraryStoragePlugin : Plugin() {
     fun getDevelopmentEnvironment(call: PluginCall) = answer(call) { obj("enabled" to development) }
 
     @PluginMethod
-    fun getConfiguration(call: PluginCall) = answer(call) { configuration() }
+    fun getLibraryEnvironment(call: PluginCall) = answer(call) {
+        BackupAppEnvironment.assert(context)
+        obj("enabled" to BackupAppEnvironment.ordinary(context))
+    }
+
+    @PluginMethod
+    fun getConfiguration(call: PluginCall) = asyncAnswer(call) { configuration(requestCatalog.get()?.tree?.takeIf{it.isNotBlank()} ?: prefs.getString("active",null)) }
 
     private fun launch(call: PluginCall, intent: Intent, callback: String) {
         try {
             requireInteraction(call)
-            if (pickerPending) throw SafError("OPERATION_CONFLICT")
-            pickerPending = true
+            resolveCatalogStorage?.invoke(call)
+            synchronized(catalogActivityMonitor) {
+                if (pickerPending || librarySwitchBlocked?.invoke()==true) throw SafError("OPERATION_CONFLICT")
+                pickerPending = true
+            }
             activity.runOnUiThread {
                 try { startActivityForResult(call, intent, callback) }
                 catch (error: Exception) { pickerPending = false; call.resolve(fail(code(error))) }
@@ -172,6 +224,8 @@ class DigitalLibraryStoragePlugin : Plugin() {
     @PluginMethod
     fun selectDirectory(call: PluginCall) {
         try {
+            val scoped=resolveCatalogStorage?.invoke(call)
+            if(scoped!=null && (!emptyCatalog(scoped.id) || catalogHasTree(scoped.id)))throw StorageFailure("UNSUPPORTED_OPERATION")
             val diagnosticOperation=call.getString("diagnosticOperationId")
             if(diagnosticOperation!=null && !development)throw StorageFailure("UNSUPPORTED_OPERATION")
             val tree=diagnosticOperation?.let{storage.operation(it).spec.tree} ?: prefs.getString("active",null)
@@ -262,6 +316,7 @@ class DigitalLibraryStoragePlugin : Plugin() {
         val uri = data?.data
         if (result.resultCode != Activity.RESULT_OK || uri == null) { call.resolve(fail("USER_CANCELLED")); return }
         answer(call) {
+            resolveCatalogStorage?.invoke(call)
             ensureProvider(uri)
             persist(uri, data.flags)
             val token = UUID.randomUUID().toString()
@@ -357,7 +412,7 @@ class DigitalLibraryStoragePlugin : Plugin() {
         }
         @Synchronized override fun parent(tree: String, category: String): String {
             assertTree(tree,true)
-            val treeUri=record("tree",tree);val root=treeDocument(treeUri)
+            val treeUri=record("tree",tree);val root=managedRoot(tree)
             val name=when(category){"ebook"->"ebooks";"audiobook"->"audiobooks";else->throw StorageFailure("UNSUPPORTED_FORMAT")}
             val children=DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,DocumentsContract.getDocumentId(root))
             val matches=mutableListOf<String>()
@@ -381,7 +436,7 @@ class DigitalLibraryStoragePlugin : Plugin() {
         override fun findCreated(record: ImportRecord): List<String> {
             assertTree(record.spec.tree,false)
             val treeUri=this@DigitalLibraryStoragePlugin.record("tree",record.spec.tree)
-            val root=treeDocument(treeUri)
+            val root=managedRoot(record.spec.tree)
             val parent=Uri.parse(record.parent)
             // The parent must still be a direct managed category directory of the authorized root.
             val category=when(record.spec.category){"ebook"->"ebooks";"audiobook"->"audiobooks";else->throw StorageFailure("RECOVERY_REQUIRED")}
@@ -435,6 +490,182 @@ class DigitalLibraryStoragePlugin : Plugin() {
             if(!DocumentsContract.deleteDocument(resolver,Uri.parse(uri)))throw StorageFailure("FILE_UNAVAILABLE")
         }
     }
+    private fun restoreGate() {
+        BackupAppEnvironment.assert(context)
+    }
+    private fun managedRoot(tree: String): Uri {
+        val own = prefs.getString("restoreRoot.$tree", null) ?: return treeDocument(record("tree", tree))
+        restoreGate()
+        val root = Uri.parse(own)
+        val selected = record("tree", tree)
+        var matches = 0
+        resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(selected, DocumentsContract.getDocumentId(treeDocument(selected))),
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.extras.getBoolean(DocumentsContract.EXTRA_LOADING, false)) throw StorageFailure("RECOVERY_REQUIRED")
+            while (c.moveToNext()) if (DocumentsContract.buildDocumentUriUsingTree(selected, c.getString(0)) == root
+                && c.getString(1) == prefs.getString("restoreName.$tree", null)) matches++
+        } ?: throw StorageFailure("RECOVERY_REQUIRED")
+        if (matches != 1) throw StorageFailure("RECOVERY_REQUIRED")
+        return root
+    }
+    /** Internal composition only: no JS method accepts a tree token, URI or physical path. */
+    internal fun prepareRestoreDestination(target: String) {
+        restoreGate()
+        if (!target.matches(Regex("[a-f0-9-]{36}"))) throw StorageFailure("INVALID_REFERENCE")
+        if (prefs.contains("restoreTarget.$target")) { restoreTree(target); return }
+        if(prefs.getBoolean("restoreCreating.$target",false))throw StorageFailure("RECOVERY_REQUIRED")
+        val selected = prefs.getString("active", null) ?: throw StorageFailure("PERMISSION_REQUIRED")
+        backend.assertTree(selected, true)
+        val tree = record("tree", selected)
+        val name = (if(BackupAppEnvironment.ordinary(context)) "restore-dev-" else "restore-synthetic-")+target
+        if(!prefs.edit().putBoolean("restoreCreating.$target",true).commit())throw StorageFailure("RECOVERY_REQUIRED")
+        val root = DocumentsContract.createDocument(resolver, treeDocument(tree), DocumentsContract.Document.MIME_TYPE_DIR, name)
+            ?: throw StorageFailure("FILE_UNAVAILABLE")
+        val token = UUID.randomUUID().toString()
+        if (!prefs.edit().putString("tree.$token", tree.toString()).putString("restoreRoot.$token", root.toString())
+                .putString("restoreName.$token", name).putString("restoreTarget.$target", token).remove("restoreCreating.$target").commit()) throw StorageFailure("RECOVERY_REQUIRED")
+        managedRoot(token)
+    }
+    internal fun restoreTree(target: String): String {
+        restoreGate()
+        val tree = prefs.getString("restoreTarget.$target", null) ?: throw StorageFailure("RECOVERY_REQUIRED")
+        managedRoot(tree); backend.assertTree(tree, true)
+        return tree
+    }
+    internal fun restoreBackend(): DigitalStorageBackend { restoreGate(); return backend }
+    internal fun restoreAvailableBytes(target: String): Long? = SafAvailableSpace.read(resolver, managedRoot(restoreTree(target)))
+    /** Export checks the SAME target-to-directory binding, including the recorded folder name. */
+    internal fun restoreExportTree(target: String): String {
+        val tree = restoreTree(target)
+        val expected=(if(BackupAppEnvironment.ordinary(context)) "restore-dev-" else "restore-synthetic-")+target
+        if (prefs.getString("restoreName.$tree", null) != expected) throw StorageFailure("ISOLATION_REQUIRED")
+        return tree
+    }
+    /** Private physical identity, never returned to JavaScript or diagnostic reports. */
+    internal fun restoreExportBinding(target: String): String {
+        if(!catalogHasTree(target) && emptyCatalog(target))return JSONObject().put("target",target).put("unconfigured",true).toString()
+        val tree = restoreExportTree(target)
+        return JSONObject().put("target", target).put("tree", tree)
+            .put("selected", record("tree", tree).toString()).put("root", managedRoot(tree).toString())
+            .put("name", prefs.getString("restoreName.$tree", null)).toString()
+    }
+    internal fun catalogHasTree(target:String)=prefs.contains("restoreTarget.$target")
+    internal fun catalogTree(target:String):String {
+        if(!catalogHasTree(target) && emptyCatalog(target)) {
+            if(!prefs.contains("active"))return ""
+            prepareRestoreDestination(target)
+        }
+        return restoreExportTree(target)
+    }
+    /** Enumerate the exact owned target root. Unknown documents prevent deletion before any write. */
+    internal fun deletionDocuments(target:String, records:List<ImportRecord>): JSONObject {
+        if(prefs.getBoolean("restoreCreating.$target",false))throw StorageFailure("RECOVERY_REQUIRED")
+        if(!catalogHasTree(target))return JSONObject().put("absent",true)
+        val tree=restoreExportTree(target);val root=managedRoot(tree)
+        val treeUri=record("tree",tree)
+        fun children(parent:Uri):List<Pair<Uri,Boolean>> {
+            val result=mutableListOf<Pair<Uri,Boolean>>()
+            resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,DocumentsContract.getDocumentId(parent)),
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_MIME_TYPE),null,null,null)?.use { c ->
+                if(c.extras.getBoolean(DocumentsContract.EXTRA_LOADING,false))throw StorageFailure("RECOVERY_REQUIRED")
+                while(c.moveToNext())result.add(DocumentsContract.buildDocumentUriUsingTree(treeUri,c.getString(0)) to (c.getString(1)==DocumentsContract.Document.MIME_TYPE_DIR))
+            } ?: throw StorageFailure("RECOVERY_REQUIRED")
+            return result.sortedBy{it.first.toString()}
+        }
+        val dirs=children(root);if(dirs.any{!it.second})throw StorageFailure("OWNERSHIP_MISMATCH")
+        val names=dirs.map{(uri,_)->resolver.query(uri,arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use{c->
+            if(!c.moveToFirst())throw StorageFailure("RECOVERY_REQUIRED");c.getString(0)
+        } ?: throw StorageFailure("RECOVERY_REQUIRED")}
+        if(names.any{it !in setOf("ebooks","audiolivros","audiobooks")} || names.size!=names.toSet().size)throw StorageFailure("OWNERSHIP_MISMATCH")
+        val all=dirs.flatMap { (dir,_) -> children(dir).map{(uri,isDir)->
+            if(isDir || records.none{it.uri==uri.toString() && it.parent==dir.toString() && it.spec.tree==tree && it.stage=="COMPLETED"})throw StorageFailure("OWNERSHIP_MISMATCH")
+            uri.toString()
+        } }
+        if(records.filter{it.stage=="COMPLETED"}.any{it.uri !in all})throw StorageFailure("RECOVERY_REQUIRED")
+        return JSONObject().put("tree",tree).put("root",root.toString()).put("directories",org.json.JSONArray(dirs.map{it.first.toString()}))
+            .put("files",org.json.JSONArray(all)).put("directoryNames",org.json.JSONArray(names)).put("binding",restoreExportBinding(target))
+    }
+    /** Replay only a durable native inventory; directory removal requires a fresh empty listing. */
+    internal fun deleteCatalogDocuments(target:String, proof:JSONObject) {
+        if(proof.optBoolean("absent")) {if(catalogHasTree(target))throw StorageFailure("RECOVERY_REQUIRED");return}
+        val tree=proof.getString("tree");val selected=record("tree",tree)
+        if(prefs.getString("restoreTarget.$target",null)!=tree || prefs.getString("restoreRoot.$tree",null)!=proof.getString("root"))throw StorageFailure("OWNERSHIP_MISMATCH")
+        backend.assertTree(tree,true)
+        fun children(uri:String):Set<String> {
+            val result=mutableSetOf<String>()
+            resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(selected,DocumentsContract.getDocumentId(Uri.parse(uri))),
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),null,null,null)?.use { c ->
+                if(c.extras.getBoolean(DocumentsContract.EXTRA_LOADING,false))throw StorageFailure("RECOVERY_REQUIRED")
+                while(c.moveToNext())result.add(DocumentsContract.buildDocumentUriUsingTree(selected,c.getString(0)).toString())
+            } ?: throw StorageFailure("RECOVERY_REQUIRED")
+            return result
+        }
+        val root=proof.getString("root")
+        val dirs=proof.getJSONArray("directories").let{a->(0 until a.length()).map{a.getString(it)}}
+        val files=proof.getJSONArray("files").let{a->(0 until a.length()).map{a.getString(it)}}
+        val keep=proof.optJSONArray("keep")?.let{a->(0 until a.length()).map{a.getString(it)}}.orEmpty()
+        // A missing directory/document is accepted only when its parent listing proves absence.
+        val rootParent=treeDocument(selected).toString()
+        if(root !in children(rootParent))return
+        fun named(uri:String,expected:String) {
+            resolver.query(Uri.parse(uri),arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE),null,null,null)?.use{c->
+                if(!c.moveToFirst() || c.getString(0)!=expected || c.getString(1)!=DocumentsContract.Document.MIME_TYPE_DIR)throw StorageFailure("OWNERSHIP_MISMATCH")
+            } ?: throw StorageFailure("RECOVERY_REQUIRED")
+        }
+        named(root,prefs.getString("restoreName.$tree",null) ?: throw StorageFailure("RECOVERY_REQUIRED"))
+        val presentDirs=children(root)
+        if(!dirs.containsAll(presentDirs))throw StorageFailure("OWNERSHIP_MISMATCH")
+        for(dir in dirs.filter{it in presentDirs}) {
+            named(dir,proof.getJSONArray("directoryNames").getString(dirs.indexOf(dir)))
+            val present=children(dir)
+            if(!files.containsAll(present))throw StorageFailure("OWNERSHIP_MISMATCH")
+            for(uri in present.filter{it !in keep})backend.delete(tree,uri)
+            val remaining=children(dir)
+            if(remaining.any{it !in keep})throw StorageFailure("CLEANUP_FAILED")
+            if(remaining.isEmpty())backend.delete(tree,dir)
+        }
+        val remainingDirs=children(root)
+        if(remainingDirs.any{it !in dirs} || remainingDirs.any{children(it).any{file->file !in keep}})throw StorageFailure("CLEANUP_FAILED")
+        if(keep.isEmpty()) {
+            if(children(root).isNotEmpty())throw StorageFailure("CLEANUP_FAILED")
+            backend.delete(tree,root)
+            if(root in children(rootParent))throw StorageFailure("CLEANUP_FAILED")
+        }
+    }
+    internal fun forgetDeletedCatalog(target:String,proof:JSONObject) {
+        catalogEngines.remove(target)
+        val edit=prefs.edit().remove("restoreTarget.$target")
+        if(!proof.optBoolean("absent")) {val tree=proof.getString("tree");edit.remove("restoreRoot.$tree").remove("restoreName.$tree")}
+        if(!edit.commit())throw StorageFailure("CLEANUP_FAILED")
+    }
+    internal fun restoreImportJournal(): ImportJournal { restoreGate(); return importJournal }
+    internal fun restoreStorage(): DigitalStorageEngine { restoreGate(); return originalStorage }
+    /** Current mutations have a private journal per catalog. Historical restore receipts stay untouched. */
+    internal fun catalogJournal(target: String, root: File): ImportJournal = catalogEnginePair(target,root).first
+    internal fun catalogStorage(target: String, root: File): DigitalStorageEngine = catalogEnginePair(target,root).second
+    private fun catalogEnginePair(target: String, root: File): Pair<ImportJournal,DigitalStorageEngine> {
+        restoreGate()
+        return catalogEngines.computeIfAbsent(target) {
+            val directory=File(root,"imports")
+            if(directory.canonicalFile!=File(root.canonicalFile,"imports"))throw StorageFailure("INVALID_REFERENCE")
+            directory.listFiles().orEmpty().forEach { if(it.canonicalFile!=File(directory.canonicalFile,it.name))throw StorageFailure("INVALID_REFERENCE") }
+            val files=AndroidMetadataFiles(directory)
+            // Read-through for completed restore receipts, filtered by the native tree binding.
+            // Writes always go to this catalog's journal, never to the original library.
+            val tree=catalogTree(target)
+            val inherited=object:MetadataFiles {
+                private fun legacy() = importJournal.all().filter { it.spec.tree==tree && it.stage=="COMPLETED" }
+                private fun key(r:ImportRecord)=java.security.MessageDigest.getInstance("SHA-256").digest(r.spec.operationId.toByteArray()).joinToString(""){"%02x".format(it)}
+                override fun keys()=(files.keys()+legacy().map(::key)).distinct()
+                override fun read(key:String):ByteArray?=files.read(key) ?: legacy().singleOrNull { key(it)==key }?.let {
+                    importJournal.encoded(it.spec.operationId)
+                }
+                override fun write(key:String,bytes:ByteArray)=files.write(key,bytes)
+            }
+            val journal=ImportJournal(inherited)
+            journal to DigitalStorageEngine(journal,backend,::code)
+        }
+    }
     private fun string(call: PluginCall, key: String): String = call.getString(key)?.takeIf{it.isNotBlank()}
         ?: throw StorageFailure("INVALID_REFERENCE")
     private fun stored(r: ImportRecord): JSObject = obj("state" to "stored", "operationId" to r.spec.operationId,
@@ -445,7 +676,8 @@ class DigitalLibraryStoragePlugin : Plugin() {
         "format" to r.spec.format,"type" to r.spec.category,"bytesProcessed" to r.size,
         "createdAt" to r.createdAt,"updatedAt" to r.updatedAt,"errorCode" to r.error.takeIf{it.isNotEmpty()},
         "stored" to if(r.stage in setOf("FILE_READY","LINKING","COMPLETED"))stored(r) else null,
-        "linkContext" to r.link.takeIf{it.isNotEmpty()}?.let{JSONObject(it)})
+        "ownerBookId" to r.spec.bookId.takeIf{it>0}, "ownerBookUuid" to r.spec.bookUuid.takeIf{it.isNotEmpty()},
+        "linkContext" to r.attachmentLinkIntent()?.let{JSONObject(it)})
     private fun report(id: String, stage: String, bytes: Long, total: Long?) {
         notifyListeners("importProgress",obj("operationId" to id,"stage" to stage,"bytesProcessed" to bytes,"totalBytes" to total))
     }
@@ -456,7 +688,9 @@ class DigitalLibraryStoragePlugin : Plugin() {
         val format=string(call,"format");val type=string(call,"type")
         if((type=="ebook" && format !in setOf("epub","pdf")) ||
             (type=="audiobook" && format !in setOf("mp3","m4a","m4b")) || type !in setOf("ebook","audiobook"))throw StorageFailure("UNSUPPORTED_FORMAT")
+        requestCatalog.get()?.validateBook?.invoke(call.data.optLong("bookId",0),call.getString("bookUuid").orEmpty())
         storage.lookup(id)?.let{ prior ->
+            requestCatalog.get()?.let { if(prior.spec.catalogId!=it.id || prior.spec.bookId!=call.data.optLong("bookId",0) || prior.spec.bookUuid!=call.getString("bookUuid"))throw StorageFailure("OPERATION_CONFLICT") }
             if(prior.spec.source!=source || prior.spec.format!=format || prior.spec.category!=type)throw StorageFailure("OPERATION_CONFLICT")
             if(prior.stage in setOf("FILE_READY","LINKING","COMPLETED"))return@asyncAnswer stored(storage.import(prior.spec))
         }
@@ -465,8 +699,11 @@ class DigitalLibraryStoragePlugin : Plugin() {
         if(SafPolicy.format(name)!=format)throw StorageFailure("UNSUPPORTED_FORMAT")
         val size=if(metadata.has("sizeBytes") && currentFault.get()?.mode!="unknown-size")metadata.getLong("sizeBytes")else null
         if(size==0L)throw StorageFailure("INVALID_FILE")
-        val tree=prefs.getString("active",null) ?: throw StorageFailure("NOT_CONFIGURED")
-        val spec=ImportSpec(id,source,tree,name,metadata.getString("mimeType")?:"",size,format,type)
+        val catalog=requestCatalog.get()
+        val tree=catalog?.tree ?: prefs.getString("active",null) ?: throw StorageFailure("NOT_CONFIGURED")
+        val bookId=call.data.optLong("bookId",0);val bookUuid=call.getString("bookUuid").orEmpty()
+        catalog?.validateBook?.invoke(bookId,bookUuid)
+        val spec=ImportSpec(id,source,tree,name,metadata.getString("mimeType")?:"",size,format,type,catalog?.id ?: "",if(catalog!=null)bookId else 0,if(catalog!=null)bookUuid else "")
         stored(storage.import(spec){stage,bytes,total->report(id,stage,bytes,total)})
     }
     @PluginMethod
@@ -484,7 +721,10 @@ class DigitalLibraryStoragePlugin : Plugin() {
         obj("sizeBytes" to digest.size,"checksum" to obj("algorithm" to "sha256","value" to digest.sha256))
     }
     @PluginMethod
-    fun cancelOperation(call: PluginCall) = answer(call) {storage.cancel(string(call,"operationId"));obj("done" to true)}
+    fun cancelOperation(call: PluginCall) = answer(call) {
+        val engine=resolveCatalogStorage?.invoke(call)?.engine ?: originalStorage
+        engine.cancel(string(call,"operationId"));obj("done" to true)
+    }
     @PluginMethod
     fun listOperations(call: PluginCall) = asyncAnswer(call) {obj("operations" to JSArray(storage.all().map(::snapshot)))}
     @PluginMethod
@@ -497,15 +737,21 @@ class DigitalLibraryStoragePlugin : Plugin() {
     @PluginMethod
     fun beginAttachmentLink(call: PluginCall) = asyncAnswer(call) {
         val context=call.getObject("linkContext") ?: throw StorageFailure("INVALID_FILE")
+        requestCatalog.get()?.validateLink?.invoke(storage.operation(string(call,"operationId")),context,false)
         val canonical=JSONObject(context.keys().asSequence().toList().sorted().associateWith{context.get(it)})
         snapshot(storage.beginLink(string(call,"operationId"),canonical.toString()))
     }
     @PluginMethod
-    fun completeImportOperation(call: PluginCall) = asyncAnswer(call) {storage.complete(string(call,"operationId"));obj("done" to true)}
+    fun completeImportOperation(call: PluginCall) = asyncAnswer(call) {
+        val id=string(call,"operationId");val r=storage.operation(id)
+        requestCatalog.get()?.validateLink?.invoke(r,JSONObject(r.link),true)
+        storage.complete(id);obj("done" to true)
+    }
     @PluginMethod
-    fun discardIncompleteImport(call: PluginCall) = asyncAnswer(call) {storage.discard(string(call,"operationId"));obj("done" to true)}
+    fun discardIncompleteImport(call: PluginCall) = asyncAnswer(call) {if(requestCatalog.get()!=null)throw StorageFailure("UNSUPPORTED_OPERATION");storage.discard(string(call,"operationId"));obj("done" to true)}
     @PluginMethod
     fun deleteManagedFile(call: PluginCall) = asyncAnswer(call) {
+        if(requestCatalog.get()!=null)throw StorageFailure("UNSUPPORTED_OPERATION")
         if(call.getString("intent")!="delete-managed-file")throw StorageFailure("UNSUPPORTED_OPERATION")
         storage.delete(string(call,"storageReference"));obj("done" to true)
     }

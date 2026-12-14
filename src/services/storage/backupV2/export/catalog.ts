@@ -1,3 +1,5 @@
+import {readOmittedMedia} from '../../backupHybrid/omitted';
+import {readTrackings} from '../../../reader/ReadingTracking';
 import { BookRepository } from '../../../database/bookRepository';
 import { BookAttachmentRepository } from '../../../database/bookAttachmentRepository';
 import { ReaderPositionRepository } from '../../../database/readerPositionRepository';
@@ -28,7 +30,11 @@ export class BackupCatalogRepository {
         const history = await new ReadingSessionRepository(tx).getHistoryByBookId(book.id); sessions.push(...history);
         for (const session of history) { const value = await new ReadingProgressRepository(tx).getBySessionId(session.id); if (value) progress.push(value); }
       }
-      return structuredClone({ books, attachments, positions, sessions, progress });
+      const allTracking=await readTrackings(tx);
+      if(!this.selectedUuids&&allTracking.some(r=>!books.some(b=>b.id===r.bookId)))throw new ExportFailure('INVALID_REFERENCE');
+      const tracking=allTracking.filter(r=>books.some(b=>b.id===r.bookId));
+      const omittedMedia=(await readOmittedMedia(tx)).filter(r=>books.some(b=>b.id===r.bookId));
+      return structuredClone({ ...(omittedMedia.length?{omittedMedia}:{}),books, attachments, positions, sessions, progress,...(tracking.length?{tracking}:{}) });
     });
   }
 }

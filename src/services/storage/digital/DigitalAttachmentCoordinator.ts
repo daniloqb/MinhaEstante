@@ -1,3 +1,4 @@
+import { DatabaseService } from '../../database/databaseService';
 import { BookAttachmentRepository } from '../../database/bookAttachmentRepository';
 import { BookRepository } from '../../database/bookRepository';
 import { ReaderPositionRepository } from '../../database/readerPositionRepository';
@@ -52,6 +53,7 @@ export class DigitalAttachmentCoordinator implements IDigitalAttachmentCoordinat
       && (request.expectedUpdatedAt === undefined || current?.updatedAt === request.expectedUpdatedAt), 'ATTACHMENT_CONFLICT');
   }
   async applyChange(request: AttachmentChangeRequest): Promise<StorageResult<BookAttachment>> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new DigitalAttachmentCoordinator(db, this.storage, this.journal).applyChange(request));
     return this.slot(`${request.bookId}:${request.type}`, async () => {
       const stored = normalizeStoredFile(request.imported);
       const operation = unwrap(await this.journal.getOperation(stored.operationId));
@@ -121,6 +123,7 @@ export class DigitalAttachmentCoordinator implements IDigitalAttachmentCoordinat
     });
   }
   async recover(operationId: string): Promise<StorageResult<BookAttachment | StoredDigitalFile>> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new DigitalAttachmentCoordinator(db, this.storage, this.journal).recover(operationId));
     try {
       let operation = unwrap(await this.journal.getOperation(operationId));
       const stored = operation.stored ?? unwrap(await this.journal.recoverImport(operationId));
@@ -156,6 +159,7 @@ export class DigitalAttachmentCoordinator implements IDigitalAttachmentCoordinat
     } catch (error) { return storageFailure(normalizeStorageError(error).code); }
   }
   async detach(request: DetachAttachmentRequest): Promise<StorageResult<void>> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new DigitalAttachmentCoordinator(db, this.storage, this.journal).detach(request));
     try {
       requireStorage(request.intent === 'detach-only', 'UNSUPPORTED_OPERATION');
       const previous = await new BookAttachmentRepository(this.db).getById(request.attachmentId);

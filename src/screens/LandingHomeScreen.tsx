@@ -1,3 +1,4 @@
+import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Book, SearchResultBook, ShelfTab, isBookOwned } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
@@ -264,6 +265,8 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
           lastUpdated={lastUpdated}
           isCached={isCached}
         />
+
+        <ReadingFeatureGate mode="home" palette={palette} books={books} onSelectBook={onSelectLocalBook} onNavigate={()=>onNavigateToTab('LENDO')} />
 
         {/* Atalhos de Acesso Rápido */}
         <HomeQuickLinks

@@ -1,3 +1,4 @@
+import { restoredCatalogActive } from '../../library/activeCatalog';
 import { Capacitor } from '@capacitor/core';
 import type { IDatabaseService } from '../../database/types';
 import type { IDigitalStorageProvider, StorageResult } from './contracts';
@@ -23,7 +24,8 @@ export async function createPlatformDigitalLibrary(options: DigitalLibraryOption
     const platform = (options.platform ?? digitalRuntimePlatform)();
     if (platform === 'unsupported') return storageFailure('PROVIDER_UNAVAILABLE');
     const provider = options.provider ?? (platform === 'android'
-      ? await (options.loadAndroid ?? (async () => { const { AndroidSafStorageProvider } = await import('./android/AndroidSafStorageProvider'); return new AndroidSafStorageProvider(); }))()
+      ? await (options.loadAndroid ?? (async () => { if (__ATTACHMENTS_DEV_BUILD__ && restoredCatalogActive()) { const {RestoredSafStorageProvider} = await import('../../library/RestoredSafStorageProvider'); return new RestoredSafStorageProvider(); }
+        const { AndroidSafStorageProvider } = await import('./android/AndroidSafStorageProvider'); return new AndroidSafStorageProvider(); }))()
       : await (options.loadWeb ?? (async () => { const { WebOpfsStorageProvider } = await import('./web/WebOpfsStorageProvider'); return new WebOpfsStorageProvider(); }))());
     if (provider.id !== (platform === 'android' ? 'saf_document' : 'web_digital')) return storageFailure('PROVIDER_MISMATCH');
     if (provider.getCapabilities().providerAvailability !== 'available') return storageFailure('PROVIDER_UNAVAILABLE');

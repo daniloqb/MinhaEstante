@@ -18,7 +18,7 @@ export async function attachmentsDevEnabled(options: {
   try {
     return await (options.nativeGate ?? (async () => {
       const { AndroidSafPlugin } = await import('./android/bridge');
-      const gate = await AndroidSafPlugin.getDevelopmentEnvironment();
+      const gate = await AndroidSafPlugin.getLibraryEnvironment();
       return gate.status === 'success' && gate.value.enabled === true;
     }))();
   } catch { return false; }

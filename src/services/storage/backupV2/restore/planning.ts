@@ -1,3 +1,4 @@
+import {restoreContent} from './contracts';
 import type { Book } from '../../../../types/book';
 import type { CatalogSnapshot } from '../export/types';
 import { canonical } from '../export/prepare';
@@ -27,15 +28,16 @@ function budgetState(available: number | null, needed: number): 'unknown' | 'ins
   return available === null ? 'unknown' : available < needed ? 'insufficient' : 'sufficient';
 }
 function assertTarget(snapshot: CatalogSnapshot) {
-  requireRestore([snapshot.books,snapshot.attachments,snapshot.positions,snapshot.sessions,snapshot.progress].every(rows => rows.length <= 4096), 'LIMIT_EXCEEDED', 'target.records');
+  requireRestore([snapshot.books,snapshot.attachments,snapshot.positions,snapshot.sessions,snapshot.progress,snapshot.tracking??[],snapshot.omittedMedia??[]].every(rows => rows.length <= 4096), 'LIMIT_EXCEEDED', 'target.records');
   const bookIds = new Set(snapshot.books.map(b => b.id)), uuids = new Set(snapshot.books.map(b => b.uuid));
   requireRestore(bookIds.size === snapshot.books.length && uuids.size === snapshot.books.length
     && snapshot.books.every(b => isBackupLogicalId(b.uuid)), 'INVALID_REFERENCE', 'target.books');
   const attachments = new Set(snapshot.attachments.map(a => a.id)), sessions = new Set(snapshot.sessions.map(s => s.id));
-  for (const rows of [snapshot.attachments, snapshot.positions, snapshot.sessions, snapshot.progress]) {
+  for (const rows of [snapshot.attachments, snapshot.positions, snapshot.sessions, snapshot.progress,snapshot.tracking??[]]) {
     requireRestore(new Set(rows.map(r => r.id)).size === rows.length, 'INVALID_REFERENCE', 'target.identity');
   }
   requireRestore(snapshot.attachments.every(a => bookIds.has(a.bookId)) && snapshot.positions.every(p => attachments.has(p.attachmentId))
+    && (snapshot.tracking??[]).every(t=>bookIds.has(t.bookId)&&(!t.attachmentId||attachments.has(t.attachmentId))) && new Set((snapshot.tracking??[]).map(t=>t.bookId)).size===(snapshot.tracking??[]).length
     && snapshot.sessions.every(s => bookIds.has(s.bookId)) && snapshot.progress.every(p => sessions.has(p.sessionId)), 'INVALID_REFERENCE', 'target.references');
 }
 /** No providers, database handles or write callbacks can enter this pure policy function. */
@@ -110,24 +112,23 @@ export async function createRestorePlan(input: { readonly planId: string; readon
   requireRestore([c.maxEntryBytes,c.maxTotalBytes].every(n => Number.isSafeInteger(n) && n > 0)
     && [c.privateAvailableBytes,c.destinationAvailableBytes].every(n => n === null || Number.isSafeInteger(n) && n >= 0), 'INVALID_SIZE', 'capabilities');
   const blockers: BackupV2RestorePlan['blockers'][number][] = [...i.issues], warnings: BackupIssue[] = [];
-  if (i.format !== 'v2' || !i.manifest) blockers.push({ code: 'UNSUPPORTED_VERSION', at: 'plan.format' });
+  const content = restoreContent(i);
+  if (!content) blockers.push({ code: 'UNSUPPORTED_VERSION', at: 'plan.format' });
   if (i.validation !== 'verified') blockers.push({ code: 'VERIFICATION_REQUIRED', at: 'plan.validation' });
   if (mode !== 'empty-library') blockers.push({ code: 'POLICY_NOT_IMPLEMENTED', at: 'plan.mode' });
-  if (mode === 'empty-library' && [target.books,target.attachments,target.positions,target.sessions,target.progress].some(rows => rows.length > 0)) blockers.push({ code: 'TARGET_NOT_EMPTY', at: 'plan.target' });
+  if (mode === 'empty-library' && [target.books,target.attachments,target.positions,target.sessions,target.progress,target.tracking??[],target.omittedMedia??[]].some(rows => rows.length > 0)) blockers.push({ code: 'TARGET_NOT_EMPTY', at: 'plan.target' });
   const conflicts = findRestoreConflicts(i, target);
   if (conflicts.some(c => c.severity === 'review')) blockers.push({ code: 'CONFLICT', at: 'plan.conflicts' });
   const requiredCapabilities = ['random-access','incremental-sha256','destination-access','recoverable-staging'];
   if (!c.randomAccess || !c.incrementalSha256 || !c.destinationAccessible || !c.stagingSupported) blockers.push({ code: 'CAPABILITY_UNAVAILABLE', at: 'plan.capabilities' });
-  const totalUncompressedBytes = i.manifest ? [i.manifest.bibliography, i.manifest.reading, ...i.manifest.covers,
-    ...i.manifest.media.filter(m => m.state === 'included')].reduce((sum,m) => sum + (m.sizeBytes ?? 0), 0) : 0;
-  if (totalUncompressedBytes > c.maxTotalBytes || i.manifest && [i.manifest.bibliography, i.manifest.reading, ...i.manifest.covers,
-    ...i.manifest.media.filter(m => m.state === 'included')].some(f => f.sizeBytes! > c.maxEntryBytes)) blockers.push({ code: 'LIMIT_EXCEEDED', at: 'plan.capabilities' });
-  const fileBytes = (i.manifest?.covers.reduce((sum,c) => sum+c.sizeBytes,0) ?? 0)
-    + (i.manifest?.media.reduce((sum,m) => sum+(m.state === 'included' ? m.sizeBytes : 0),0) ?? 0);
+  const totalUncompressedBytes = content?.files.reduce((sum,f) => sum + (f.sizeBytes ?? 0), 0) ?? 0;
+  if (totalUncompressedBytes > c.maxTotalBytes || content?.files.some(f => f.sizeBytes > c.maxEntryBytes)) blockers.push({ code: 'LIMIT_EXCEEDED', at: 'plan.capabilities' });
+  const fileBytes = (content?.covers.reduce((sum,c) => sum+c.sizeBytes,0) ?? 0)
+    + (content?.media.reduce((sum,m) => sum+(m.state === 'included' ? m.sizeBytes : 0),0) ?? 0);
   const zipBytes = i.source?.sizeBytes ?? 0, cacheBytes = c.cacheRequired ? zipBytes : 0;
-  const metadataOverheadBytes = Math.max(1024 * 1024, Math.ceil(totalUncompressedBytes * 0.05));
+  const metadataOverheadBytes = Math.max(1024 * 1024, Math.ceil((i.format==='hybrid'?zipBytes:totalUncompressedBytes) * 0.05));
   const privateRequiredBytes = cacheBytes + metadataOverheadBytes;
-  const destinationRequiredBytes = fileBytes * 2 + metadataOverheadBytes;
+  const destinationRequiredBytes = fileBytes * (i.format==='hybrid'?1:2) + metadataOverheadBytes;
   // On Web both estimates consume the same origin quota. Never add internal free bytes to external SAF free bytes.
   const destinationNeed = c.platform === 'web' ? destinationRequiredBytes + cacheBytes : destinationRequiredBytes;
   const space = { zipBytes, cacheBytes, stagingBytes: fileBytes, futureCopyBytes: fileBytes, metadataOverheadBytes,
@@ -156,9 +157,10 @@ export async function createRestorePlan(input: { readonly planId: string; readon
   for (const s of i.reading?.sessions ?? []) operations.push({ kind: 'restore-session', bookUuid: s.bookUuid, incomingId: s.id, dependsOn: [s.bookUuid] });
   for (const p of i.reading?.progress ?? []) operations.push({ kind: 'restore-progress', bookUuid: i.reading!.sessions.find(s => s.id === p.sessionId)!.bookUuid,
     incomingId: p.id, dependsOn: [p.sessionId] });
-  const plan = { planVersion: 1 as const, planId: input.planId, backupVersion: i.manifest?.backupVersion ?? null, backupId: i.manifest?.backupId ?? null,
+  for(const t of i.reading?.tracking??[])operations.push({kind:'restore-tracking',bookUuid:t.bookUuid,incomingId:t.id,dependsOn:[t.bookUuid]});
+  const plan = { planVersion: 1 as const, planId: input.planId, backupVersion: content?.sourceVersion ?? null, backupId: content?.backupId ?? null,
     source: i.source, targetDigest: await restoreCatalogDigest(target), targetRevision: target.domainRevision ?? null, capabilitiesDigest: capabilityDigest(c), mode,
-    counts: { books: i.books.length, covers: i.manifest?.covers.length ?? 0, attachments: media.filter(m => m.action === 'future-import-and-rebind').length,
+    counts: { ...(i.reading?.tracking?.length?{tracking:i.reading.tracking.length}:{}),books: i.books.length, covers: content?.covers.length ?? 0, attachments: media.filter(m => m.action === 'future-import-and-rebind').length,
       positions: i.reading?.readerPositions.length ?? 0, sessions: i.reading?.sessions.length ?? 0, progress: i.reading?.progress.length ?? 0 },
     totalUncompressedBytes, space, operations, media, reading: { positionsAfterVerifiedMedia: i.reading?.readerPositions.map(p => p.id) ?? [],
       omittedMediaPositionState: 'not-exported-or-unknown' as const, sessionsIndependentOfMedia: true as const },
@@ -176,7 +178,7 @@ export async function revalidateRestorePlan(plan: BackupV2RestorePlan, current: 
   const reasons: string[] = [];
   if (!verifyRestorePlanDigest(plan)) reasons.push('plan-modified');
   if (current.inspection.validation !== 'verified' || canonical(current.inspection.source) !== canonical(plan.source)
-    || current.inspection.manifest?.backupId !== plan.backupId) reasons.push('source-changed-or-unverified');
+    || (restoreContent(current.inspection)?.backupId ?? null) !== plan.backupId) reasons.push('source-changed-or-unverified');
   if (await restoreCatalogDigest(current.target) !== plan.targetDigest || (current.target.domainRevision ?? null) !== plan.targetRevision) reasons.push('catalog-changed');
   if (capabilityDigest(current.capabilities) !== plan.capabilitiesDigest) reasons.push('capabilities-changed');
   const destinationNeed = plan.space.destinationRequiredBytes + (current.capabilities.platform === 'web' ? plan.space.cacheBytes : 0);

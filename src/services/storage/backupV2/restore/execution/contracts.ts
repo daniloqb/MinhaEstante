@@ -36,6 +36,7 @@ export interface RestoreIdentities {
 export interface RestoreCommitReceipt {
   readonly version: 1;
   readonly operationId: string;
+  readonly sourceVersion?: 1 | 2 | 3;
   readonly source: RestoreSourceIdentity;
   readonly planDigest: string;
   readonly domainDigest: string;
@@ -46,6 +47,8 @@ export interface RestoreExecutionRecord {
   readonly version: 1;
   readonly operationId: string;
   readonly backupId: string;
+  /** Absent on historical v2 journals. */
+  readonly sourceVersion?: 1 | 2 | 3;
   readonly source: RestoreSourceIdentity;
   readonly planDigest: string;
   readonly targetDigest: string;
@@ -55,7 +58,11 @@ export interface RestoreExecutionRecord {
   readonly receipts: readonly RestoreStagingReceipt[];
   readonly commit?: RestoreCommitReceipt;
   readonly error?: string;
+  /** Terminal only after the executor observed no commit and an empty destination, with I/O drained. */
+  readonly cancellation?: {readonly version: 1; readonly noCommit: true; readonly emptyDomain: true; readonly confirmedAt: number};
 }
+export const restoreResolved = (r: RestoreExecutionRecord) => r.state === 'RECONCILED' || r.state === 'CANCELLED'
+  && r.cancellation?.version === 1 && r.cancellation.noCommit === true && r.cancellation.emptyDomain === true;
 export interface RestoreDomain {
   assertAvailable(): Promise<void>;
   read(): Promise<RestoreCatalogSnapshot>;
@@ -76,4 +83,10 @@ export interface RestoreExecutionPorts<Source> {
   readonly staging: RestoreStaging<Source>;
   readonly lock: ExclusiveLock;
   readonly checkpoint?: (point: string) => Promise<void>;
+  /** Optional native synthetic policy. Default Web policy still requires every blocker absent. */
+  readonly assertPlanReadiness?: (plan: BackupV2RestorePlan, inspection: BackupV2RestoreInspection) => Promise<void>;
+  /** Native target-scoped serialization for the read/authorization phase. */
+  readonly authorizeLock?: <T>(work: () => Promise<T>) => Promise<T>;
+  /** After writers drain and no-commit/empty-domain proof, before acknowledging cancellation. */
+  readonly cleanupCancelled?: (record: RestoreExecutionRecord) => Promise<void>;
 }

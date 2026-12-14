@@ -50,6 +50,7 @@ const active = new Map<string, AttachmentsPresentation>();
 export class AttachmentsPresentation {
   private state: AttachmentsViewState = { loading: true, persisted: false, configured: false, supported: false, items: [], pending: [], canCancel: false };
   private readonly listeners = new Set<() => void>();
+  private releaseInteraction?: () => void;
   private readonly books: BookRepository;
   private readonly attachments: BookAttachmentRepository;
   private readonly positions: ReaderPositionRepository;
@@ -63,7 +64,7 @@ export class AttachmentsPresentation {
   private progressTimer?: ReturnType<typeof setTimeout>;
   private latestProgress?: DigitalImportProgress;
   private lastProgress = 0;
-  constructor(readonly book: Pick<Book, 'id' | 'uuid'>, db: IDatabaseService = DatabaseService.getInstance(),
+  constructor(readonly book: Pick<Book, 'id' | 'uuid'>, private readonly db: IDatabaseService = DatabaseService.getInstance(),
     private readonly factory = getPlatformDigitalLibrary) {
     this.books = new BookRepository(db); this.attachments = new BookAttachmentRepository(db); this.positions = new ReaderPositionRepository(db);
   }
@@ -79,12 +80,15 @@ export class AttachmentsPresentation {
   }
   private start(busy: NonNullable<AttachmentsViewState['busy']>) {
     if (this.state.busy || (active.has(this.key()) && active.get(this.key()) !== this)) return false;
+    try { if (this.db instanceof DatabaseService) this.releaseInteraction = this.db.beginLibraryInteraction(); }
+    catch (error) { this.fail(error); return false; }
     active.set(this.key(), this); this.update({ busy, feedback: undefined }); return true;
   }
   private finish() {
     if (this.progressTimer) clearTimeout(this.progressTimer);
     this.progressTimer = undefined; this.latestProgress = undefined;
     this.abort = undefined;
+    this.releaseInteraction?.(); this.releaseInteraction = undefined;
     this.update({ busy: undefined, confirmation: undefined, canCancel: false });
     if (active.get(this.key()) === this) active.delete(this.key());
   }
@@ -114,8 +118,8 @@ export class AttachmentsPresentation {
       if (journal.status === 'success') {
         for (const op of journal.value) {
           if (terminal(op.state)) continue;
-          if (op.linkContext?.bookUuid === this.book.uuid && op.linkContext?.bookId === this.book.id) {
-            pending.add(op.type); recoverable.add(op.type);
+          if ((op.linkContext?.bookUuid ?? op.ownerBookUuid) === this.book.uuid && (op.linkContext?.bookId ?? op.ownerBookId) === this.book.id) {
+            if (op.linkContext || op.state !== 'FILE_READY') { pending.add(op.type); recoverable.add(op.type); }
           } else if (op.operationId === this.operationId && op.state !== 'FILE_READY') pending.add(op.type);
         }
       } else { pending.add('ebook'); pending.add('audiobook'); }
@@ -149,14 +153,14 @@ export class AttachmentsPresentation {
       || this.state.pending.includes(type) || this.state.items.some(row => row.attachment.type === type)
       || !this.start({ type, stage: 'selecting' })) return Promise.resolve();
     // Keep browser user activation: all asynchronous identity/slot checks happen AFTER selection.
-    const selection = this.library.service.selectSource({ interaction: 'user-initiated', acceptedFormats: formats[type] });
+    const selection = this.library.service.selectSource({ interaction: 'user-initiated', acceptedFormats: formats[type], targetBook: {id: this.book.id, uuid: this.book.uuid!} });
     return this.importSelection(type, selection);
   };
   replace = (type: AttachmentType): Promise<void> => {
     const previous = this.state.items.find(row => row.attachment.type === type)?.attachment;
     if (!previous || !this.library || this.state.loading || !this.state.persisted || !this.state.configured || !this.state.supported
       || this.state.pending.includes(type) || !this.start({ type, stage: 'selecting' })) return Promise.resolve();
-    const selection = this.library.service.selectSource({ interaction: 'user-initiated', acceptedFormats: formats[type] });
+    const selection = this.library.service.selectSource({ interaction: 'user-initiated', acceptedFormats: formats[type], targetBook: {id: this.book.id, uuid: this.book.uuid!} });
     return this.importSelection(type, selection, previous);
   };
   private async assertTarget(type: AttachmentType, expected?: BookAttachment) {
@@ -199,7 +203,7 @@ export class AttachmentsPresentation {
       this.abort = new AbortController();
       this.operationId = `ui-${crypto.randomUUID()}`; this.operationType = type;
       this.update({ busy: { type, stage: 'validating', filename: selected.filename }, canCancel: caps.available.cancelOperations });
-      const imported = unwrap(await library.service.importFile({ operationId: this.operationId, selected, type, format }, {
+      const imported = unwrap(await library.service.importFile({ operationId: this.operationId, selected, type, format, targetBook: {id: book.id, uuid: book.uuid!} }, {
         ...(caps.available.cancelOperations ? { signal: this.abort.signal } : {}),
         ...(caps.available.importProgress ? { onProgress: this.report } : {}),
       }));
@@ -299,9 +303,13 @@ export class AttachmentsPresentation {
       const book = await this.books.getById(this.book.id);
       if (book?.uuid !== this.book.uuid) throw new DigitalStorageException('ATTACHMENT_CONFLICT');
       const operations = unwrap(await this.library.provider.listOperations()).filter(op => !terminal(op.state) && op.type === type
-        && op.linkContext?.bookId === this.book.id && op.linkContext?.bookUuid === this.book.uuid);
-      for (const op of operations) unwrap(await this.library.coordinator.recover(op.operationId));
-      this.update({ feedback: { kind: 'success', message: 'recovered' } });
+        && (op.linkContext?.bookId ?? op.ownerBookId) === this.book.id && (op.linkContext?.bookUuid ?? op.ownerBookUuid) === this.book.uuid);
+      let reconciled = true;
+      for (const op of operations) {
+        const result = unwrap(await this.library.coordinator.recover(op.operationId));
+        if ('state' in result) reconciled = false; // Verified copy without a durable link remains retained for review.
+      }
+      this.update({ feedback: reconciled ? { kind: 'success', message: 'recovered' } : { kind: 'pending', code: 'RECOVERY_REQUIRED' } });
     } catch (error) { this.fail(error); }
     finally { await this.refresh(); this.finish(); }
   };
