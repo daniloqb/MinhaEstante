@@ -46,14 +46,14 @@ vi.mock('@capacitor-community/sqlite',async importOriginal=>{
 const A='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',B='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 beforeEach(()=>{vi.resetModules();vi.stubGlobal('__ATTACHMENTS_DEV_BUILD__',true);fake.applicationId='com.booknookapp.restoretest';fake.databases.clear();vi.clearAllMocks();});
 describe('synthetic Android connection lifecycle (real SDK, simulated native plugin)',()=>{
-  it('resolves homologation through the same owned SQLite contracts and rejects production identity',async()=>{
-    fake.applicationId='com.booknookapp.homolog';
+  it.each(['com.booknookapp.homolog','com.booknookapp'])('resolves %s through the same owned SQLite contracts and rejects foreign identity',async(applicationId)=>{
+    fake.applicationId=applicationId;
     const {createIsolatedAndroidRestore}=await import('../services/storage/backupV2/restore/execution/android/runtime');
     const runtime=await createIsolatedAndroidRestore(A,undefined,'dev-isolated');
     try {expect(fake.create).toHaveBeenCalledWith(`restore_dev_46_${A.replaceAll('-','')}`);expect(await runtime.db.query('SELECT database')).toHaveLength(1);
       expect(runtime).not.toHaveProperty('withEmptyTarget');}
     finally {await runtime.close();}
-    fake.applicationId='com.booknookapp';
+    fake.applicationId='com.foreign.app';
     await expect(createIsolatedAndroidRestore(B,undefined,'dev-isolated')).rejects.toMatchObject({code:'ISOLATION_REQUIRED'});
     expect(fake.databases.size).toBe(0);
   });

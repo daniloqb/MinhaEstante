@@ -1,5 +1,13 @@
 # Backup Híbrido v3 — contrato e homologação
 
+**Atualização de distribuição — 14/12/2026:** por autorização explícita, os mesmos
+serviços foram habilitados e instalados no aplicativo principal `com.booknookapp`,
+mantendo certificado, versão e dados existentes. A auditoria de empacotamento e a
+abertura passaram; não houve nova campanha física de backup. O transporte Web/PWA
+continua indisponível. A restrição histórica a DEV/homologação abaixo foi ampliada
+somente para o release Android preparado com capability/marker próprios. Ver
+[registro de instalação e limites](MINHAESTANTE_5_2_GERENCIAMENTO_BIBLIOTECAS.md#atualização-do-aplicativo-principal-autorizada--14122026).
+
 **Consolidação funcional validada na homologação Android em 10/12/2026**, no ciclo
 sintético descrito ao final: exportação, integridade independente, restauração
 isolada, ativação/reabertura/retorno e cancelamento ao sair com liberação posterior.

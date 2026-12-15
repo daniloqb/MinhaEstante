@@ -3,7 +3,7 @@ import production from './vite.config';
 
 /** Normal product UI. The legacy flag enables library features, not diagnostic pages. */
 export default mergeConfig(production,defineConfig({
-  define:{__ATTACHMENTS_DEV_BUILD__:'true'},
+  define:{__ATTACHMENTS_DEV_BUILD__:'true',__AUDIOBOOK_DEV_BUILD__:'true'},
   plugins:[{name:'homologation-identity',enforce:'post',generateBundle:{order:'post',handler(_options,bundle){
     const manifest=bundle['manifest.webmanifest'];
     if(manifest?.type==='asset'){

@@ -3,6 +3,7 @@ import {BookRepository} from '../database/bookRepository';
 import {BookAttachmentRepository} from '../database/bookAttachmentRepository';
 import {ReadingSessionRepository} from '../database/readingSessionRepository';
 import {ReadingProgressRepository} from '../database/readingProgressRepository';
+import {ReaderPositionRepository} from '../database/readerPositionRepository';
 import type {Book} from '../../types/book';
 import {getBookFormats} from '../../types/book';
 
@@ -62,11 +63,13 @@ export class ReadingTrackingService {
     return run.call(this.db,async tx=>{this.assertCatalog();if(!tx)throw Error('TRANSACTION_UNAVAILABLE');return work(tx);}) as Promise<T>;
   }
   async list(){this.assertCatalog();return readTrackings(this.db);}
-  private async record(tx:IDatabaseService,row:ReadingTracking) {
+  private async record(tx:IDatabaseService,row:ReadingTracking,manual=false) {
+    const position=!manual&&row.format==='audio'&&row.attachmentId?await new ReaderPositionRepository(tx).getByAttachmentId(row.attachmentId):null;
+    const audioCheckpoint=position?.locationType==='audio_seconds'&&position.updatedAt===row.updatedAt&&Number(position.location)===row.currentValue;
     const session=await new ReadingSessionRepository(tx).recordCompleted(row.bookId);
     if(row.currentValue!==null)await new ReadingProgressRepository(tx).saveProgress({sessionId:session.id,
       unit:row.format==='audio'?'seconds':row.format==='epub'?'percentage':'pages',currentValue:row.currentValue,totalValue:row.totalValue,
-      source:row.format==='fisico'||row.format==='audio'?'manual':'reader_device'});
+      source:row.format==='fisico'||row.format==='audio'&&!audioCheckpoint?'manual':'reader_device'});
   }
   async formats(book:Book) {
     this.assertCatalog();
@@ -85,6 +88,11 @@ export class ReadingTrackingService {
       if(!formats.some(f=>f.format===format&&f.attachmentId===attachmentId))throw Error('FORMAT_UNAVAILABLE');
       const existing=(await readTrackings(tx)).find(r=>r.bookId===book.id);
       if(existing&&existing.format===format&&existing.attachmentId===attachmentId)return existing;
+      if(format==='audio'&&attachmentId&&current===null) {
+        const position=await new ReaderPositionRepository(tx).getByAttachmentId(attachmentId);
+        const seconds=position?.locationType==='audio_seconds'?Number(position.location):NaN;
+        if(Number.isFinite(seconds)&&seconds>=0&&(total===null||seconds<=total))current=seconds;
+      }
       const now=Date.now();
       const row:ReadingTracking={id:crypto.randomUUID(),bookId:book.id,format,attachmentId,currentValue:current,totalValue:total,chapter:null,createdAt:now,updatedAt:now};
       // Switching the selected format preserves digital positions and historical sessions.
@@ -99,7 +107,7 @@ export class ReadingTrackingService {
       validateTrackedProgress(row.format,current,total);
       await tx.execute('UPDATE reading_tracking SET current_value=?,total_value=?,updated_at=? WHERE id=?;',[current,total,Date.now(),id]);
       // A manual update is a completed event, not a session that stays active for weeks.
-      await this.record(tx,{...row,currentValue:current,totalValue:total});
+      await this.record(tx,{...row,currentValue:current,totalValue:total},true);
     });
   }
   async stop(id:string){await this.transaction(async tx=>{const row=(await readTrackings(tx)).find(r=>r.id===id);if(row){await this.record(tx,row);await tx.execute('DELETE FROM reading_tracking WHERE id=?;',[id]);}});}

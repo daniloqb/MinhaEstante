@@ -16,7 +16,7 @@ internal object BackupRestoreDatabase {
         if(columns!=listOf(listOf("operation_id","TEXT","1","1"),listOf("receipt_json","TEXT","1","0")))throw StorageFailure("ATOMIC_MARKER_UNAVAILABLE")
     }
     private fun applySchema(context:Context,db:SQLiteDatabase) {
-        val schema=context.assets.open(if(context.packageName == BackupAppPolicy.HOMOLOGATION) "backup-runtime-schema.sql" else "restore-synthetic-schema.sql")
+        val schema=context.assets.open(if(BackupAppPolicy.runtimeAssets(context.packageName)) "backup-runtime-schema.sql" else "restore-synthetic-schema.sql")
             .bufferedReader().use{it.readText()}
         schema.lineSequence().filter{!it.trimStart().startsWith("--")}.joinToString("\n").split(';').filter{it.isNotBlank()}.forEach{db.execSQL(it)}
     }

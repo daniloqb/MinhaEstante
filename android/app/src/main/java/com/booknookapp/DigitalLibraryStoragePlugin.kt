@@ -45,7 +45,7 @@ class DigitalLibraryStoragePlugin : Plugin() {
     internal val catalogActivityMonitor=Any()
     @Volatile internal var librarySwitchBlocked: (() -> Boolean)? = null
     private val acceptedStorageCalls=java.util.concurrent.atomic.AtomicInteger()
-    internal fun libraryStorageBusy() = pickerPending || acceptedStorageCalls.get()>0
+    internal fun libraryStorageBusy() = pickerPending || acceptedStorageCalls.get()>0 || CatalogPlaybackLifecycle.readerLeases.get()>0
     /** Internal, read-only reader lease. The existing catalog/storage fence remains held
      * until the renderer has released its descriptor. No URI is accepted from JavaScript. */
     internal class ReaderDocument(val descriptor: android.os.ParcelFileDescriptor, private val release: () -> Unit) : AutoCloseable {
@@ -56,14 +56,15 @@ class DigitalLibraryStoragePlugin : Plugin() {
         synchronized(catalogActivityMonitor) {
             if(librarySwitchBlocked?.invoke()==true)throw StorageFailure("OPERATION_CONFLICT")
             acceptedStorageCalls.incrementAndGet()
+            CatalogPlaybackLifecycle.readerLeases.incrementAndGet()
         }
         try {
             val resolve=resolveCatalogStorage ?: throw StorageFailure("UNSUPPORTED_OPERATION")
             val catalog=resolve(call)
             val record=binding(catalog?.id,catalog?.engine ?: originalStorage)
             val descriptor=resolver.openFileDescriptor(Uri.parse(record.uri),"r") ?: throw StorageFailure("FILE_UNAVAILABLE")
-            return ReaderDocument(descriptor) {acceptedStorageCalls.decrementAndGet()}
-        } catch(e:Exception) {acceptedStorageCalls.decrementAndGet();throw e}
+            return ReaderDocument(descriptor) {acceptedStorageCalls.decrementAndGet();CatalogPlaybackLifecycle.readerLeases.decrementAndGet()}
+        } catch(e:Exception) {acceptedStorageCalls.decrementAndGet();CatalogPlaybackLifecycle.readerLeases.decrementAndGet();throw e}
     }
     private data class DevFault(val mode: String, val after: Long)
     private val devFaults=ConcurrentHashMap<String,DevFault>()

@@ -200,6 +200,7 @@ class LibraryActivationPlugin : Plugin() {
         JSONObject().put("selection",s).put("catalogs",JSONArray(summaries))
     }
     @PluginMethod fun preview(call: PluginCall) = reply(call) {
+        CatalogPlaybackLifecycle.beforeSwitch()
         synchronized(LibraryActivationPolicy.monitor) { idle();inspect(id(call.getString("id").orEmpty())).summary }
     }
     @PluginMethod fun registerLegacy(call: PluginCall) = reply(call) {
@@ -211,6 +212,7 @@ class LibraryActivationPlugin : Plugin() {
         }
     }
     @PluginMethod fun activate(call: PluginCall) = reply(call) {
+        CatalogPlaybackLifecycle.beforeSwitch()
         synchronized(LibraryActivationPolicy.monitor) { synchronized(storage.catalogActivityMonitor) {
             val s=selection();val target=id(call.getString("id").orEmpty())
             LibraryActivationPolicy.selection(s.getString("active"),call.getString("expectedActive").orEmpty(),s.getLong("generation"),call.data.optLong("expectedGeneration",-1),call.getBoolean("confirmed",false)==true)
@@ -230,6 +232,7 @@ class LibraryActivationPlugin : Plugin() {
     }
     /** A new owned database, using the SAME generated DDL and durable selection as activation. */
     @PluginMethod fun startEmpty(call:PluginCall)=reply(call) {
+        CatalogPlaybackLifecycle.beforeSwitch()
         synchronized(LibraryActivationPolicy.monitor) { synchronized(storage.catalogActivityMonitor) {
             val s=expected(call);idle();exportsResolved(s.getString("active"));restoreIdle()
             val target=java.util.UUID.randomUUID().toString()
@@ -347,8 +350,11 @@ class LibraryActivationPlugin : Plugin() {
     }
     private fun syncDirectory(directory:File) {
         if(!directory.exists())return
-        val fd=android.system.Os.open(directory.path,android.system.OsConstants.O_RDONLY or android.system.OsConstants.O_DIRECTORY,0)
-        try{android.system.Os.fsync(fd)}finally{android.system.Os.close(fd)}
+        val fd=android.system.Os.open(directory.path,android.system.OsConstants.O_RDONLY,0)
+        try {
+            demand(android.system.OsConstants.S_ISDIR(android.system.Os.fstat(fd).st_mode),"OWNERSHIP_MISMATCH")
+            android.system.Os.fsync(fd)
+        } finally {android.system.Os.close(fd)}
     }
     private fun finishDeletion(plan:JSONObject) {
         val target=id(plan.getString("id"));LibraryLifecycle.protect(target,selection().getString("active"))
@@ -375,6 +381,7 @@ class LibraryActivationPlugin : Plugin() {
             .forEach{storage.forgetDeletedCatalog(it.getString("id"),it.getJSONObject("documents"))}
     }
     @PluginMethod fun deleteLibrary(call:PluginCall)=reply(call) {
+        CatalogPlaybackLifecycle.beforeSwitch()
         synchronized(LibraryActivationPolicy.monitor) { synchronized(storage.catalogActivityMonitor) {
             expected(call)
             val target=id(call.getString("id").orEmpty());val plan=deletionPlan(target)

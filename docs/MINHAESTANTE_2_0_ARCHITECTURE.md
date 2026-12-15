@@ -1,5 +1,35 @@
 # MinhaEstante 2.0 — Fundação de Dados e Armazenamento Digital
 
+> Fase 5.3 (14/12/2026): `src/audio` contém um ExoPlayer/MediaSessionService e bridge
+> nativos, somente DEV/homologação. `AudioCheckpointStore` adapta as tabelas existentes
+> de posição/tracking à gravação sem Activity/JS; fila serial, transação curta,
+> validação de seleção/UUID/anexo/revisão e nenhum acompanhamento/status implícito.
+> O leitor gerenciado existente fornece o descritor; uma duplicata por acesso permite
+> seeks sem copiar mídia inteira. Lease de leitura é visível entre Activities e uma
+> barreira opcional drena/encerra o áudio antes de trocar de catálogo. MediaSession
+> não aceita fontes arbitrárias dos controladores. Interface lazy com gate próprio;
+> serviço/permissões/dependências ausentes no principal, que mantém a versão anterior.
+> Sem schema/migração/formato de backup novo. 17 testes JS/13 JVM e compilações
+> aprovados; homologação 32 / 2.0-32 e pacote de testes instalados sob autorização,
+> com dois testes instrumentados de SQLite/descritores aprovados no smartphone.
+> Principal 31 / 2.0-31 preservado. Não equivale a
+> aprovação Android de áudio/background/foco/SQLite concorrente/capítulos.
+> [Implementação e pendências 5.3](MINHAESTANTE_5_3_AUDIOBOOK.md).
+
+> Atualização do principal (14/12/2026): autorização explícita para instalar os
+> serviços funcionais em `com.booknookapp`, preservando o sandbox e os dados atuais.
+> `BackupAppPolicy` exige capability, release sem depuração, marker e identidade
+> física correspondentes. `backupPrimaryAssets` separa os bundles Android dos
+> assets públicos e habilita a capability somente nessa geração. Os serviços de
+> `src/backup` e os repositórios existentes são reutilizados; a original mantém
+> seu nome SQLite, e nenhum dado vem da homologação. `build_android_primary.sh`
+> reutiliza a preparação anterior; o script de APK assinado passa a usá-lo.
+> Web/PWA e diagnósticos preservam seus gates. APK principal assinado/atualizado
+> com certificado, versão e diretório de dados mantidos; Home com cadastros existentes.
+> 30 testes JS/33 JVM dirigidos e builds/auditorias aprovados. Isso não homologa
+> criação vazia, exclusão, interrupções ou temporários EPUB no aparelho.
+> [Registro e limites da 5.2](MINHAESTANTE_5_2_GERENCIAMENTO_BIBLIOTECAS.md).
+
 > Atualização 5.0C (01/12/2026): o v1 isolado passa pelo mesmo executor, journal,
 > lease nativo e recibo atômico do v2, com origem explicitamente v1. O normalizador
 > usa inspeção integral CRC/SHA, UUIDs ausentes estáveis e migração sem deduplicação;

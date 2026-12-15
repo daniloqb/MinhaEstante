@@ -14,6 +14,9 @@ import {PaperCard} from './PaperCard';
 import {BookCarousel} from './home/BookCarousel';
 import PdfReaderAction from './PdfReaderAction';
 import EpubReaderAction from './EpubReaderAction';
+import {AudioPlayerGate} from './AudioPlayerGate';
+import {formatAudioTime} from '../services/reader/audioTime';
+import {audioMessages} from '../services/reader/audioMessages';
 
 export interface ReadingAreaProps {mode:'detail'|'screen'|'home'|'navigation';palette:WoodPalette;book?:Book;books?:Book[];revision?:number;onSelectBook?:(book:Book)=>void;onNavigate?:()=>void;onChanged?:()=>void}
 type Choice={format:TrackedFormat;attachmentId:string|null;filename:string|null};
@@ -23,7 +26,7 @@ export default function ReadingArea({mode,palette,book,books=[],revision=0,onSel
  const service=useMemo(()=>new ReadingTrackingService(DatabaseService.getInstance(),activeCatalogId),[]);
  const[rows,setRows]=useState<ReadingTracking[]>([]),[attachments,setAttachments]=useState<BookAttachment[]>([]),[positions,setPositions]=useState<ReaderPosition[]>([]);
  const[refresh,setRefresh]=useState(0),[error,setError]=useState(''),[editor,setEditor]=useState<Editor>(),[choices,setChoices]=useState<Choice[]>([]),[selection,setSelection]=useState('0');
- const[current,setCurrent]=useState(''),[total,setTotal]=useState(''),[busy,setBusy]=useState(false),[picker,setPicker]=useState(false),[query,setQuery]=useState(''),[opened,setOpened]=useState<{book:Book;format:'pdf'|'epub'}>();
+ const[current,setCurrent]=useState(''),[total,setTotal]=useState(''),[busy,setBusy]=useState(false),[picker,setPicker]=useState(false),[query,setQuery]=useState(''),[opened,setOpened]=useState<{book:Book;format:'pdf'|'epub'|'audio'}>();
  const dialog=useRef<HTMLDialogElement>(null),pickerDialog=useRef<HTMLDialogElement>(null),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{const changed=()=>setRefresh(n=>n+1);window.addEventListener('reading-tracking-changed',changed);return()=>window.removeEventListener('reading-tracking-changed',changed);},[]);
@@ -62,7 +65,7 @@ export default function ReadingArea({mode,palette,book,books=[],revision=0,onSel
   const percentage=row.currentValue!=null&&row.totalValue&&row.totalValue>0?Math.min(100,row.currentValue/row.totalValue*100):null;
   const percentageLabel=percentage===null?'':formatTrackingPercentage(percentage,locale);
   const formatLabel=row.format==='fisico'?t.physical:row.format==='audio'?t.audio:t[row.format];
-  const numeric=row.currentValue==null?'':`${row.format==='audio'?t.seconds:row.format==='epub'?'':t.current} ${row.currentValue}${row.totalValue!=null?` / ${row.totalValue}`:''}`.trim();
+  const numeric=row.currentValue==null?'':row.format==='audio'?`${formatAudioTime(row.currentValue)}${row.totalValue!=null?` / ${formatAudioTime(row.totalValue)}`:''}`:`${row.format==='epub'?'':t.current} ${row.currentValue}${row.totalValue!=null?` / ${row.totalValue}`:''}`.trim();
   return <PaperCard key={row.id} palette={palette} className={mode==='home'?'w-72 shrink-0 snap-start':'w-full'}>
    <div className="flex gap-3"><BookCoverView palette={palette} book={selected} title={selected.titulo} author={selected.autores[0]} coverUrl={selected.capaUrl} width={64} height={96} onClick={()=>onSelectBook?.(selected)}/>
     <div className="min-w-0 flex-1"><h3 className="font-serif font-bold text-lg line-clamp-2">{selected.titulo}</h3><p className="text-sm truncate">{selected.autores.join(', ')}</p><p className="text-xs mt-2">{formatLabel}</p></div></div>
@@ -73,6 +76,7 @@ export default function ReadingArea({mode,palette,book,books=[],revision=0,onSel
     {row.format!=='fisico'&&!attachment&&<p>{t.missing}</p>}
    </div><div className="flex flex-wrap gap-2 mt-3">
     {(row.format==='pdf'||row.format==='epub')&&attachment&&<button className={buttonClass} style={buttonStyle} onClick={()=>setOpened({book:selected,format:row.format as 'pdf'|'epub'})}>{t.continue}</button>}
+    {__AUDIOBOOK_DEV_BUILD__&&row.format==='audio'&&attachment&&<button className={buttonClass} style={buttonStyle} onClick={()=>setOpened({book:selected,format:'audio'})}>{audioMessages(locale).continue}</button>}
     {(row.format==='fisico'||row.format==='audio')&&<button className={buttonClass} style={buttonStyle} onClick={()=>void edit(selected,'update',row)}>{t.update}</button>}
     {onSelectBook&&<button className={buttonClass} onClick={()=>onSelectBook(selected)}>{t.details}</button>}
     <button className={buttonClass} onClick={()=>void edit(selected,'stop',row)}>{t.stop}</button>
@@ -85,6 +89,7 @@ export default function ReadingArea({mode,palette,book,books=[],revision=0,onSel
  const selectedChoice=choices[Number(selection)];
  const editingFormat=editor?.kind==='start'?selectedChoice?.format:editor?.row?.format;
  return <section className={mode==='screen'?'w-full max-w-3xl mx-auto px-4 py-5 pb-28 space-y-4 font-sans':'space-y-3 font-sans'}>
+  <AudioPlayerGate palette={palette} book={mode==='detail'?book:undefined} revision={revision} onClosed={changed}/>
   {mode!=='detail'&&<div className="flex justify-between items-center gap-2" style={{color:palette.textOnWood}}><h2 className="font-serif text-xl font-bold">{mode==='home'?t.continueTitle:t.reading}</h2>
    <button className={buttonClass} onClick={()=>mode==='home'?onNavigate?.():setPicker(true)}>{mode==='home'?t.reading:t.add}</button></div>}
   {mode==='detail'&&book&&<PaperCard palette={palette}><div className="flex flex-col gap-3"><button className={buttonClass} style={buttonStyle} onClick={()=>void edit(book,'start',active)}>{active?t.change:t.start}</button>
@@ -92,7 +97,7 @@ export default function ReadingArea({mode,palette,book,books=[],revision=0,onSel
   {mode==='screen'&&!tracked.length&&<PaperCard palette={palette}><p>{t.empty}</p><button className={`${buttonClass} mt-3`} style={buttonStyle} onClick={()=>setPicker(true)}>{t.add}</button></PaperCard>}
   {mode==='home'&&!!tracked.length?<BookCarousel palette={palette}>{tracked.map(({row,book:selected})=>card(row,selected))}</BookCarousel>:mode!=='home'&&tracked.map(({row,book:selected})=>card(row,selected))}
   {error&&!editor&&<p role="alert" style={{color:palette.textOnWood}}>{error}</p>}
-  {opened&&(opened.format==='pdf'?<PdfReaderAction key={`pdf:${opened.book.id}`} book={opened.book} palette={palette} revision={refresh} autoOpen onClosed={closeReader}/>:<EpubReaderAction key={`epub:${opened.book.id}`} book={opened.book} palette={palette} autoOpen onClosed={closeReader}/>)}
+  {opened&&(opened.format==='pdf'?<PdfReaderAction key={`pdf:${opened.book.id}`} book={opened.book} palette={palette} revision={refresh} autoOpen onClosed={closeReader}/>:opened.format==='audio'?<AudioPlayerGate key={`audio:${opened.book.id}`} book={opened.book} palette={palette} autoOpen onClosed={closeReader}/>:<EpubReaderAction key={`epub:${opened.book.id}`} book={opened.book} palette={palette} autoOpen onClosed={closeReader}/>)}
   {picker&&<dialog ref={pickerDialog} onCancel={()=>setPicker(false)} onClose={()=>setPicker(false)} className="rounded-xl p-5 w-[min(92vw,36rem)] max-h-[85vh] overflow-auto" style={{backgroundColor:palette.paperSurface,color:palette.textOnPaper}}>
    <h2 className="font-serif text-xl font-bold mb-3">{t.choose}</h2><input aria-label={t.query} placeholder={t.query} value={query} onChange={e=>setQuery(e.target.value)} className="w-full border rounded p-3 mb-3"/>
    <div className="space-y-2">{books.filter(b=>`${b.titulo} ${b.autores.join(' ')}`.toLocaleLowerCase(locale).includes(query.toLocaleLowerCase(locale))).map(b=><button key={b.id} className="min-h-11 block w-full text-left rounded border p-3" onClick={()=>void edit(b,'start',rows.find(r=>r.bookId===b.id))}>{b.titulo}<span className="block text-xs">{b.autores.join(', ')}</span></button>)}</div>

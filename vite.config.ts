@@ -11,6 +11,7 @@ export default defineConfig({
   base: './',
   define: {
     __ATTACHMENTS_DEV_BUILD__: 'false',
+    __AUDIOBOOK_DEV_BUILD__: 'false',
     'import.meta.env.VITE_APP_URL': JSON.stringify(process.env.APP_URL || ''),
   },
   plugins: [

@@ -57,8 +57,14 @@ describe('DEV library activation (simulated native bridge, real repositories)',(
     expect(fake.db.exportSnapshot()).toEqual(before);await expect((await import('../services/storage')).BookStorage.shouldImportLegacyCatalog()).resolves.toBe(false);
     const saved=await current.bookRepository.insert({...book,titulo:'New empty catalog book'});expect(saved.titulo).toBe('New empty catalog book');
     expect(fake.db.exportSnapshot()).toEqual(before);
+    vi.resetModules();
+    expect((await (await import('../services/database/bookRepository')).bookRepository.getAll()).map(x=>x.titulo)).toEqual(['New empty catalog book']);
+    expect((await import('../services/library/activeCatalog')).activeCatalogId()).toBe(C);
     await activate(B);vi.resetModules();expect((await (await import('../services/database/bookRepository')).bookRepository.getAll()).map(x=>x.titulo)).toEqual(['Preserved synthetic']);
-    expect((await fake.databases.get(C).query('SELECT * FROM books;'))[0].titulo).toBe('New empty catalog book');
+    await activate(C);vi.resetModules();
+    expect((await (await import('../services/database/bookRepository')).bookRepository.getAll()).map(x=>x.titulo)).toEqual(['New empty catalog book']);
+    expect((await import('../services/library/activeCatalog')).activeCatalogId()).toBe(C);
+    expect(fake.db.exportSnapshot()).toEqual(before);
   });
   it('keeps the previous catalog writable when empty creation is rejected before selection commit',async()=>{
     const{startEmptyLibrary}=await import('../services/library/androidLibrary');fake.fail=true;

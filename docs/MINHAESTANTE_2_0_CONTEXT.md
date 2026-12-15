@@ -1,5 +1,51 @@
 # MinhaEstante — contexto de continuidade para agentes de programação
 
+## Fase 5.3 — áudio preparado para homologação — 14/12/2026
+
+Implementados ExoPlayer/MediaSessionService (Media3 1.11.1), UI de audiolivro,
+play/pause/seek/saltos/velocidade, temporizador e capítulos reconhecidos pelo motor.
+O serviço grava posições `audio_seconds` e somente vínculos de áudio já acompanhados,
+com checkpoints nativos serializados e transação no esquema existente, sem criar
+sessões por abertura/reprodução ou mudar status. A identidade/revisão e seleção são
+revalidadas; barreira de troca encerra o áudio após drenar o checkpoint. Descritores
+duplicados evitam cópia integral e preservam a origem nos seeks.
+
+**Somente DEV/homologação:** o novo gate `AUDIOBOOK_ENABLED` e os source sets/
+dependências/manifestos de áudio excluem o player do principal e da Web/PWA. O
+principal instalado abaixo não foi atualizado nesta fase. Fase 5.2 preservada.
+17 testes JS dirigidos e 13 JVM aprovados; TypeScript, builds/compilações e auditorias
+de gates aprovados. Após autorização explícita, a homologação 32 / 2.0-32 e seu
+pacote de testes foram gerados e instalados no smartphone. Os dois testes
+instrumentados de SQLite/descritores passaram com fixtures exclusivas sintéticas;
+abertura COLD aprovada. Principal 31 / 2.0-31 preservado, com metadados e hash do APK
+inalterados. Sem campanha de backup/leitores, limpeza ou importação de dados.
+
+Falta validação física do player com áudios/livros sintéticos:
+reprodução/codecs, background/tela bloqueada, controles/
+foco, checkpoints/kill, Lendo, troca e capítulos. Gravações concorrentes com o plugin
+SQLite ainda precisam de prova Android. Não declarar conclusão funcional física.
+Detalhes, arquivos e respostas A–M em [5.3 — audiolivros](MINHAESTANTE_5_3_AUDIOBOOK.md).
+
+## Atualização do aplicativo principal — 14/12/2026
+
+Por solicitação explícita, esta versão foi promovida e instalada sobre
+`com.booknookapp`, preservando seus dados e a biblioteca selecionada, sem importação
+da homologação. Mesmos pacote, certificado, versão 31 / 2.0-31, data original de
+instalação e diretório de dados. APK relido igual ao auditado, SHA-256
+`fa6d2a019c12cddbb138ef9499585a9409a3a553a35fbe70fc924dc270c81c5d`.
+Abertura COLD aprovada; cadastros/capas existentes conferidos na Home.
+
+Os serviços funcionais agora admitem o principal com capability explícita, marker
+e sandbox próprios. A geração usa `build_android_primary.sh` / `backupPrimaryAssets`;
+`build_android_apk.sh` reutiliza esse caminho. Build Web/PWA padrão e diagnósticos
+continuam separados. Sem cap sync, versão nova, troca de biblioteca ou limpeza.
+30 testes JavaScript e 33 JVM dirigidos, builds/compilações e auditorias aprovados;
+não são testes físicos de criação vazia/exclusão. Essas funções já existiam no código;
+o erro de compilação `O_DIRECTORY` foi corrigido e a reabertura automatizada ampliada.
+Pendentes os cenários físicos 5.2 e temporários EPUB sem identidade de catálogo.
+Detalhes e limites no [relatório 5.2](MINHAESTANTE_5_2_GERENCIAMENTO_BIBLIOTECAS.md).
+As restrições históricas abaixo a DEV/homologação descrevem o escopo anterior.
+
 ## Consolidação do Backup Híbrido v3 — 10/12/2026
 
 Consolidação funcional concluída no ciclo sintético da homologação: exportação

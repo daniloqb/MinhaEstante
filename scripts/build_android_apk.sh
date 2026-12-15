@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Minha Estante: APK release via Vite + Capacitor + Gradle + apksigner.
+# Minha Estante: functional Android release via isolated assets + Gradle + apksigner.
 set -Eeuo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -57,13 +57,8 @@ APKSIGNER="$SDK/build-tools/$BUILD_TOOLS/apksigner"
 [[ -x "$ROOT/android/gradlew" ]] || fail "android/gradlew não encontrado ou sem permissão de execução."
 
 
-printf '\n==> TypeScript, Vite e sincronização Capacitor\n'
-npm run lint
-npx vite build
-npx cap sync android
-
-printf '\n==> Compilação Android release (Gradle)\n'
-(cd "$ROOT/android" && ./gradlew assembleRelease)
+printf '\n==> TypeScript, bundles Android e compilação release sem cap sync\n'
+bash scripts/build_android_primary.sh --apk
 
 APK_DIR="$ROOT/android/app/build/outputs/apk/release"
 SOURCE_APK="$APK_DIR/app-release-unsigned.apk"
