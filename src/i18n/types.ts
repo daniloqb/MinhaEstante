@@ -178,6 +178,9 @@ export interface Translations {
     refresh: string;
   };
   home: {
+    groupNone: string;
+    groupReadingYear: string;
+    loanTab: string;
     title: string;
     searchPlaceholder: string;
     filterFormatAll: string;

@@ -126,6 +126,9 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       refresh: 'Atualizar feed',
     },
     home: {
+      loanTab: 'Emprestado',
+      groupNone: 'Nenhum',
+      groupReadingYear: 'Ano de leitura',
       title: 'Booknook',
       searchPlaceholder: 'Buscar por título, autor, gênero ou ISBN...',
       filterFormatAll: 'Meus Livros',
@@ -345,6 +348,9 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       refresh: 'Refresh feed',
     },
     home: {
+      loanTab: 'Loaned',
+      groupNone: 'None',
+      groupReadingYear: 'Reading year',
       title: 'Booknook',
       searchPlaceholder: 'Search by title, author, genre or ISBN...',
       filterFormatAll: 'My Books',
@@ -564,6 +570,9 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       refresh: 'Actualizar feed',
     },
     home: {
+      loanTab: 'Prestado',
+      groupNone: 'Ninguno',
+      groupReadingYear: 'Año de lectura',
       title: 'Booknook',
       searchPlaceholder: 'Buscar por título, autor, género o ISBN...',
       filterFormatAll: 'Mis Libros',
@@ -783,6 +792,9 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       refresh: 'Actualiser le flux',
     },
     home: {
+      loanTab: 'Prêté',
+      groupNone: 'Aucun',
+      groupReadingYear: 'Année de lecture',
       title: 'Booknook',
       searchPlaceholder: 'Rechercher par titre, auteur, genre ou ISBN...',
       filterFormatAll: 'Mes Livres',
@@ -1002,6 +1014,9 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       refresh: 'Feed aktualisieren',
     },
     home: {
+      loanTab: 'Verliehen',
+      groupNone: 'Keine',
+      groupReadingYear: 'Lesejahr',
       title: 'Booknook',
       searchPlaceholder: 'Suche nach Titel, Autor, Genre oder ISBN...',
       filterFormatAll: 'Meine Bücher',
@@ -1221,6 +1236,9 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       refresh: 'Aggiorna feed',
     },
     home: {
+      loanTab: 'Prestato',
+      groupNone: 'Nessuno',
+      groupReadingYear: 'Anno di lettura',
       title: 'Booknook',
       searchPlaceholder: 'Cerca per titolo, autore, genere o ISBN...',
       filterFormatAll: 'I Miei Libri',

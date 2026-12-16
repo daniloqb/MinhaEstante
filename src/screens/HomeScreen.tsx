@@ -1,6 +1,7 @@
-import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
+import {ShelfTabs} from '../components/ShelfTabs';
+import {groupShelfBooks} from '../features/shelf/presentation';
 import React, { useState, useMemo } from 'react';
-import { Book, ShelfTab, ViewMode, GroupByMode, SortOption, BookFormat, isBookOwned, getBookFormats } from '../types/book';
+import { Book, ShelfTab, ViewMode, GroupByMode, SortOption, BookFormat, getBookFormats } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
 import { WoodShelf } from '../components/WoodShelf';
 import { BookCoverView } from '../components/BookCoverView';
@@ -17,10 +18,8 @@ import {
   List as ListIcon,
   X,
   BookOpen,
-  Library,
-  Check,
   Bookmark,
-  Handshake,
+  Library,
   Tablet,
   Headphones,
 } from 'lucide-react';
@@ -92,55 +91,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     onViewModeChange(mode);
   };
 
-  // Contadores reais de cada aba da estante unificada
-  const tabCounts = useMemo(() => {
-    return {
-      todos: allBooks.filter(isBookOwned).length,
-      lido: allBooks.filter((b) => b.status_leitura === 'lido').length,
-      quero_ler: allBooks.filter((b) => b.status_leitura === 'quero_ler').length,
-      emprestados: allBooks.filter((b) => b.emprestimo && !b.emprestimo.devolvido).length,
-    };
-  }, [allBooks]);
-
-  // Agrupamento para a estante de capas
-  const groupedShelves = useMemo(() => {
-    if (groupBy === 'ANO') {
-      const map = new Map<number | null, Book[]>();
-      books.forEach((book) => {
-        const year =
-          statusTab === 'lido'
-            ? book.anoLeitura ?? null
-            : (book.anoLeitura || book.anoPublicacao) ?? null;
-        if (!map.has(year)) map.set(year, []);
-        map.get(year)!.push(book);
-      });
-
-      return Array.from(map.entries()).sort((a, b) => {
-        if (a[0] == null) return 1;
-        if (b[0] == null) return -1;
-        return b[0] - a[0];
-      });
-    }
-
-    if (groupBy === 'AUTOR') {
-      const map = new Map<string, Book[]>();
-      books.forEach((book) => {
-        const author = book.autores[0] || 'Autor desconhecido';
-        if (!map.has(author)) map.set(author, []);
-        map.get(author)!.push(book);
-      });
-      return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-    }
-
-    // GENERO
-    const map = new Map<string, Book[]>();
-    books.forEach((book) => {
-      const genre = book.generos[0] || 'Geral';
-      if (!map.has(genre)) map.set(genre, []);
-      map.get(genre)!.push(book);
-    });
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [books, groupBy, statusTab]);
+  const groupedShelves = useMemo(() => groupShelfBooks(books, groupBy, statusTab), [books, groupBy, statusTab]);
 
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
@@ -230,120 +181,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           borderColor: `${palette.woodBorder}40`,
         }}
       >
-        {/* Segmented Button com contadores: 1. Meus Livros | 2. Lidos | 3. Quero Ler | 4. Emprestados */}
-        <div
-          className="flex items-center p-0.5 rounded-xl border overflow-x-auto scrollbar-none gap-0.5 max-w-full"
-          style={{
-            backgroundColor: palette.woodDark,
-            borderColor: `${palette.woodBorder}70`,
-          }}
-        >
-          {/* Aba 1: Meus Livros */}
-          <button
-            type="button"
-            onClick={() => onStatusTabChange('todos')}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor:
-                statusTab === 'todos' || statusTab === 'meus_livros'
-                  ? palette.goldPrimary
-                  : 'transparent',
-              color:
-                statusTab === 'todos' || statusTab === 'meus_livros'
-                  ? palette.textOnGold
-                  : palette.textOnWood,
-            }}
-          >
-            <BookOpen size={15} />
-            <span>{t.home.filterFormatAll}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor:
-                  statusTab === 'todos' || statusTab === 'meus_livros'
-                    ? 'rgba(0,0,0,0.25)'
-                    : 'rgba(255,255,255,0.18)',
-                color:
-                  statusTab === 'todos' || statusTab === 'meus_livros'
-                    ? palette.textOnGold
-                    : palette.textOnWood,
-              }}
-            >
-              {tabCounts.todos}
-            </span>
-          </button>
-
-          {/* Aba 2: Lidos */}
-          <button
-            type="button"
-            onClick={() => onStatusTabChange('lido')}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: statusTab === 'lido' ? palette.goldPrimary : 'transparent',
-              color: statusTab === 'lido' ? palette.textOnGold : palette.textOnWood,
-            }}
-          >
-            <Check size={15} />
-            <span>{t.status.read}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: statusTab === 'lido' ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.18)',
-                color: statusTab === 'lido' ? palette.textOnGold : palette.textOnWood,
-              }}
-            >
-              {tabCounts.lido}
-            </span>
-          </button>
-
-          {/* Aba 3: Quero Ler */}
-          <button
-            type="button"
-            onClick={() => onStatusTabChange('quero_ler')}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: statusTab === 'quero_ler' ? palette.goldPrimary : 'transparent',
-              color: statusTab === 'quero_ler' ? palette.textOnGold : palette.textOnWood,
-            }}
-          >
-            <Bookmark size={15} />
-            <span>{t.status.wantToRead}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: statusTab === 'quero_ler' ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.18)',
-                color: statusTab === 'quero_ler' ? palette.textOnGold : palette.textOnWood,
-              }}
-            >
-              {tabCounts.quero_ler}
-            </span>
-          </button>
-
-          <ReadingFeatureGate mode="navigation" palette={palette} onNavigate={onOpenReading} />
-
-          {/* Aba 4: Emprestados */}
-          <button
-            type="button"
-            onClick={onOpenLoans}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: 'transparent',
-              color: palette.textOnWood,
-            }}
-          >
-            <Handshake size={15} />
-            <span>{t.nav.loans}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.18)',
-                color: palette.textOnWood,
-              }}
-            >
-              {tabCounts.emprestados}
-            </span>
-          </button>
-        </div>
+        <ShelfTabs palette={palette} books={allBooks} selected={statusTab} onSelect={onStatusTabChange}
+          onOpenReading={onOpenReading} onOpenLoans={onOpenLoans}/>
 
         {/* Alternar Modo: Capas | Lista */}
         <div
@@ -550,6 +389,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 ? 'Adicionar livro lido'
                 : 'Adicionar à lista Quero Ler'}
             </button>
+          </div>
+        ) : viewMode === 'CAPAS' && groupBy === 'NENHUM' ? (
+          <div key="mode-shelf-grid" className="grid gap-x-6 gap-y-8 px-6 pt-7 w-full min-w-0"
+            style={{gridTemplateColumns: 'repeat(auto-fill, minmax(108px, 1fr))'}}>
+            {books.map(book => <div key={`grid-book-${book.id}`} className="flex flex-col items-center group min-w-0">
+                  <BookCoverView
+                    palette={palette}
+                    book={book}
+                    title={book.titulo}
+                    author={book.autores[0]}
+                    coverUrl={book.capaUrl}
+                    width={108}
+                    height={160}
+                    onClick={() => onSelectBook(book)}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      onOpenQuickAction(book);
+                    }}
+                  />
+            </div>)}
           </div>
         ) : viewMode === 'CAPAS' ? (
           /* Visualização de Prateleiras com Rolagem Horizontal */

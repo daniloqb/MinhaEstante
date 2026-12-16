@@ -6,6 +6,8 @@ import { bookRepository, BookRepository } from './database/bookRepository';
 import { hasPersistedWebCatalog } from './database/webPersistentDatabaseAdapter';
 import { DatabaseService } from './database/databaseService';
 import { CoverStorageService } from './storage/coverStorageService';
+import {defaultShelfPresentation, presentationTab, validateShelfPresentation, type ShelfPresentation, type LoanPresentation} from './storage/shelfPresentation';
+import type {ShelfTab, GroupByMode} from '../types/book';
 
 export const STORAGE_KEY_BOOKS = 'minha_estante_livros_v1';
 export const STORAGE_KEY_SCHEMA_VERSION = 'minha_estante_schema_version';
@@ -781,10 +783,10 @@ export const BookStorage = {
     localStorage.setItem(STORAGE_KEY_VIEW_MODE, mode);
   },
 
-  loadGroupBy(): 'ANO' | 'AUTOR' | 'GENERO' {
-    return (localStorage.getItem(STORAGE_KEY_GROUP_BY) as 'ANO' | 'AUTOR' | 'GENERO') || 'AUTOR';
+  loadGroupBy(): GroupByMode {
+    return (localStorage.getItem(STORAGE_KEY_GROUP_BY) as GroupByMode) || 'AUTOR';
   },
-  saveGroupBy(group: 'ANO' | 'AUTOR' | 'GENERO'): void {
+  saveGroupBy(group: GroupByMode): void {
     localStorage.setItem(STORAGE_KEY_GROUP_BY, group);
   },
 
@@ -800,6 +802,49 @@ export const BookStorage = {
   },
   saveSortBy(sort: 'DATA_LEITURA' | 'TITULO' | 'AUTOR' | 'NOTA' | 'DATA_CADASTRO'): void {
     localStorage.setItem(STORAGE_KEY_SORT_BY, sort);
+  },
+
+  // Presentation only. Read after SQLite startup has resolved the process catalog.
+  loadShelfPresentation(tab: ShelfTab, catalogId = activeCatalogId()): ShelfPresentation {
+    const key = `minha_estante_shelf_v1:${encodeURIComponent(catalogId)}:${presentationTab(tab)}`;
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw !== null) {
+        const record = JSON.parse(raw);
+        return validateShelfPresentation(record?.version === 1 ? record.preferences : null, tab);
+      }
+      // Old global choices have no tab identity. Preserve them once, solely in original/Meus Livros.
+      // Other tabs and isolated catalogs start with their own defaults; old keys remain intact.
+      if (catalogId === 'original' && presentationTab(tab) === 'todos') {
+        const groupBy = localStorage.getItem(STORAGE_KEY_GROUP_BY);
+        const sortBy = localStorage.getItem(STORAGE_KEY_SORT_BY);
+        const viewMode = localStorage.getItem(STORAGE_KEY_VIEW_MODE);
+        if (groupBy || sortBy || viewMode) {
+          const preferences = validateShelfPresentation({...defaultShelfPresentation(tab), groupBy, sortBy, viewMode}, tab);
+          this.saveShelfPresentation(tab, preferences, catalogId);
+          return preferences;
+        }
+      }
+    } catch { /* Invalid/unavailable preferences cannot prevent access to books. */ }
+    return defaultShelfPresentation(tab);
+  },
+  saveShelfPresentation(tab: ShelfTab, preferences: ShelfPresentation, catalogId = activeCatalogId()): void {
+    try {
+      localStorage.setItem(`minha_estante_shelf_v1:${encodeURIComponent(catalogId)}:${presentationTab(tab)}`,
+        JSON.stringify({version: 1, preferences: validateShelfPresentation(preferences, tab)}));
+    } catch { /* The current screen can still retain the choice in memory. */ }
+  },
+  loadLoanPresentation(catalogId = activeCatalogId()): LoanPresentation {
+    try {
+      const record = JSON.parse(localStorage.getItem(`minha_estante_shelf_v1:${encodeURIComponent(catalogId)}:emprestados`) || 'null');
+      if (record?.version === 1) return {activeTab: record.preferences?.activeTab === 'historico' ? 'historico' : 'ativos',
+        searchQuery: typeof record.preferences?.searchQuery === 'string' ? record.preferences.searchQuery.slice(0, 2000) : ''};
+    } catch { /* Preserve the existing empty/default loan view. */ }
+    return {activeTab: 'ativos', searchQuery: ''};
+  },
+  saveLoanPresentation(preferences: LoanPresentation, catalogId = activeCatalogId()): void {
+    try {localStorage.setItem(`minha_estante_shelf_v1:${encodeURIComponent(catalogId)}:emprestados`, JSON.stringify({version: 1, preferences}));}
+    catch { /* Current choices remain usable without storage. */ }
   },
 
   loadGoogleBooksApiKey(): string {

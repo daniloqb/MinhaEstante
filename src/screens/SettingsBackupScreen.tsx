@@ -607,6 +607,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             </label>
             <div className="flex gap-2">
               {[
+                { id: 'NENHUM', label: t.home.groupNone },
                 { id: 'ANO', label: 'Ano' },
                 { id: 'AUTOR', label: 'Autor' },
                 { id: 'GENERO', label: 'Gênero' },

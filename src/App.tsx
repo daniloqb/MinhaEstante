@@ -1,5 +1,5 @@
 import {ReadingFeatureGate} from './components/ReadingFeatureGate';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useLayoutEffect } from 'react';
 import {
   Book,
   BookFormat,
@@ -10,8 +10,6 @@ import {
   SortOption,
   SearchResultBook,
   BookLoan,
-  isBookInTab,
-  hasBookFormat,
   getBookFormats,
   toggleBookFormat,
   updateBookFormats,
@@ -20,6 +18,8 @@ import {
 } from './types/book';
 import { getPalette } from './theme/woodTheme';
 import { BookStorage, areBooksDuplicate } from './services/storage';
+import {defaultShelfPresentation, presentationTab, shelfPresentationTabs, type ShelfPresentation, type PresentationTab} from './services/storage/shelfPresentation';
+import {selectShelfBooks} from './features/shelf/presentation';
 import { BookDiscoveryEngine, ProviderStatus } from './features/book-discovery';
 import { DiscoveryNavigationContext } from './features/home-feed';
 import { NativeService } from './services/nativeService';
@@ -52,8 +52,6 @@ export const App: React.FC = () => {
   const [books, setBooks] = useState<Book[]>([]);
   const [isDbReady, setIsDbReady] = useState<boolean>(false);
   const [isLightOak, setIsLightOak] = useState<boolean>(() => BookStorage.loadTheme());
-  const [viewMode, setViewMode] = useState<ViewMode>(() => BookStorage.loadViewMode());
-  const [groupBy, setGroupBy] = useState<GroupByMode>(() => BookStorage.loadGroupBy());
   const [googleBooksApiKey, setGoogleBooksApiKey] = useState<string>(() => BookStorage.loadGoogleBooksApiKey());
   const [geminiApiKey, setGeminiApiKey] = useState<string>(() => BookStorage.loadGeminiApiKey());
   const [googleApiKey, setGoogleApiKey] = useState<string>(() => BookStorage.loadApiKey());
@@ -73,14 +71,29 @@ export const App: React.FC = () => {
     existingBook: Book;
   } | null>(null);
 
-  // Shelf Filtering State - Estante unificada (Todos / Lidos / Quero Ler) e formato
+  // Presentation choices are loaded only after startup has resolved the active catalog.
   const [statusTab, setStatusTab] = useState<ShelfTab>('todos');
-  const [selectedFormat, setSelectedFormat] = useState<BookFormat | null>(null);
-  const [sortBy, setSortBy] = useState<SortOption>(() => BookStorage.loadSortBy());
-  const [textQuery, setTextQuery] = useState('');
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
-  const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
-  const [selectedRatingMin, setSelectedRatingMin] = useState<number | null>(null);
+  const [shelfByTab, setShelfByTab] = useState<Partial<Record<PresentationTab, ShelfPresentation>>>({});
+  const presentation = shelfByTab[presentationTab(statusTab)] ?? defaultShelfPresentation(statusTab);
+  const {viewMode, groupBy, sortBy, textQuery, selectedYear, selectedGenre, selectedRatingMin, selectedFormat} = presentation;
+  const updateShelfPresentation = (patch: Partial<ShelfPresentation>) => {
+    const next = {...presentation, ...patch};
+    BookStorage.saveShelfPresentation(statusTab, next);
+    setShelfByTab(previous => ({...previous, [presentationTab(statusTab)]: next}));
+  };
+  const setTextQuery = (textQuery: string) => updateShelfPresentation({textQuery});
+  const setSelectedYear = (selectedYear: number | null) => updateShelfPresentation({selectedYear});
+  const setSelectedGenre = (selectedGenre: string | null) => updateShelfPresentation({selectedGenre});
+  const setSelectedRatingMin = (selectedRatingMin: number | null) => updateShelfPresentation({selectedRatingMin});
+  const setSelectedFormat = (selectedFormat: BookFormat | null) => updateShelfPresentation({selectedFormat});
+  const detailShelfScroll = React.useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!selectedBookDetail && currentTab === 'ESTANTE' && detailShelfScroll.current !== null) {
+      const top = detailShelfScroll.current;
+      detailShelfScroll.current = null;
+      window.scrollTo({top, behavior: 'instant'});
+    }
+  }, [selectedBookDetail, currentTab]);
 
   // Toast Notification State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -230,9 +243,10 @@ export const App: React.FC = () => {
   }, [handleNativeBack]);
 
   const handleOpenBookDetail = useCallback((book: Book) => {
+    detailShelfScroll.current = currentTab === 'ESTANTE' ? window.scrollY : null;
     setSelectedBookDetail(book);
     pushNavState('detail');
-  }, [pushNavState]);
+  }, [pushNavState, currentTab]);
 
   const handleOpenManualRegister = useCallback(() => {
     setIsManualRegisterOpen(true);
@@ -282,18 +296,15 @@ export const App: React.FC = () => {
 
   const handleViewModeChange = (mode: ViewMode) => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-    setViewMode(mode);
-    BookStorage.saveViewMode(mode);
+    updateShelfPresentation({viewMode: mode});
   };
 
   const handleGroupByChange = (group: GroupByMode) => {
-    setGroupBy(group);
-    BookStorage.saveGroupBy(group);
+    updateShelfPresentation({groupBy: group});
   };
 
   const handleSortChange = (sort: SortOption) => {
-    setSortBy(sort);
-    BookStorage.saveSortBy(sort);
+    updateShelfPresentation({sortBy: sort});
   };
 
   const handleGoogleBooksApiKeyChange = (key: string) => {
@@ -336,6 +347,7 @@ export const App: React.FC = () => {
         }
         if (active) {
           setBooks(loadedBooks);
+          setShelfByTab(Object.fromEntries(shelfPresentationTabs.map(tab => [tab, BookStorage.loadShelfPresentation(tab)])));
           setIsDbReady(true);
           {
             // The storage layer selects the platform and recovers only configured media.
@@ -770,105 +782,9 @@ export const App: React.FC = () => {
     [books, handleOpenEditModal, handleSaveBook]
   );
 
-  // Filter & Sort books por consulta de aba e filtros avançados
-  const filteredBooks = useMemo(() => {
-    // 1. Consulta da aba ativa (Todos / Lidos / Quero Ler)
-    let list = books.filter((b) => isBookInTab(b, statusTab));
-
-    // 1.1 Filtro por Formato da Obra (Livros Físicos vs E-books vs Audiolivros)
-    if (selectedFormat === 'fisico') {
-      list = list.filter((b) => hasBookFormat(b, 'fisico'));
-    } else if (selectedFormat === 'ebook') {
-      list = list.filter((b) => hasBookFormat(b, 'ebook'));
-    } else if (selectedFormat === 'audiolivro') {
-      list = list.filter((b) => hasBookFormat(b, 'audiolivro'));
-    }
-
-    // 2. Filtro de texto
-    if (textQuery.trim()) {
-      const q = textQuery.toLowerCase().trim();
-      list = list.filter((b) => {
-        return (
-          b.titulo.toLowerCase().includes(q) ||
-          b.autores.some((a) => a.toLowerCase().includes(q)) ||
-          (b.observacoes && b.observacoes.toLowerCase().includes(q)) ||
-          (b.descricao && b.descricao.toLowerCase().includes(q))
-        );
-      });
-    }
-
-    // 3. Filtro por Ano de leitura:
-    // Regra: nas abas Quero ler e Meus Livros, livros sem ano de leitura ficam de fora quando o filtro de ano está ativo.
-    if (selectedYear != null) {
-      list = list.filter((b) => b.anoLeitura === selectedYear);
-    }
-
-    // 4. Filtro por gênero
-    if (selectedGenre) {
-      list = list.filter((b) =>
-        b.generos.some((g) => g.toLowerCase() === selectedGenre.toLowerCase())
-      );
-    }
-
-    // 5. Filtro por nota mínima
-    if (selectedRatingMin != null) {
-      list = list.filter((b) => b.nota != null && b.nota >= selectedRatingMin);
-    }
-
-    // 6. Ordenação
-    return [...list].sort((a, b) => {
-      switch (sortBy) {
-        case 'DATA_LEITURA': {
-          const monthA =
-            a.mesLeitura != null && a.mesLeitura >= 1 && a.mesLeitura <= 12
-              ? a.mesLeitura
-              : null;
-          const monthB =
-            b.mesLeitura != null && b.mesLeitura >= 1 && b.mesLeitura <= 12
-              ? b.mesLeitura
-              : null;
-          const yearA = a.anoLeitura != null ? a.anoLeitura : null;
-          const yearB = b.anoLeitura != null ? b.anoLeitura : null;
-
-          const hasValidA = monthA != null && yearA != null;
-          const hasValidB = monthB != null && yearB != null;
-
-          if (hasValidA && !hasValidB) return -1;
-          if (!hasValidA && hasValidB) return 1;
-          if (!hasValidA && !hasValidB) return 0;
-
-          // Critério principal: Mês em ordem crescente (Janeiro=1 a Dezembro=12)
-          if (monthA !== monthB) {
-            return monthA! - monthB!;
-          }
-
-          // Critério secundário: Ano em ordem crescente (mais antigo ao mais recente)
-          if (yearA !== yearB) {
-            return yearA! - yearB!;
-          }
-
-          // Ordem estável para mesmo mês e ano
-          return 0;
-        }
-        case 'TITULO':
-          return a.titulo.localeCompare(b.titulo);
-        case 'AUTOR': {
-          const authA = a.autores[0] || '';
-          const authB = b.autores[0] || '';
-          return authA.localeCompare(authB);
-        }
-        case 'NOTA': {
-          const ratingA = a.nota ?? -1;
-          const ratingB = b.nota ?? -1;
-          return ratingB - ratingA;
-        }
-        case 'DATA_CADASTRO':
-          return b.dataCadastro - a.dataCadastro;
-        default:
-          return 0;
-      }
-    });
-  }, [books, statusTab, selectedFormat, textQuery, selectedYear, selectedGenre, selectedRatingMin, sortBy]);
+  // Filter and sort the whole tab before grouping or rendering the responsive grid.
+  const filteredBooks = useMemo(() => selectShelfBooks(books, statusTab, presentation),
+    [books, statusTab, groupBy, viewMode, sortBy, textQuery, selectedYear, selectedGenre, selectedRatingMin, selectedFormat]);
 
   // Estatísticas calculadas
   const stats = useMemo(() => BookStorage.calculateStats(books), [books]);
@@ -893,15 +809,9 @@ export const App: React.FC = () => {
     pushNavState(`tab-${tab}`, { tab });
   }, [currentTab, pushNavState]);
 
-  // Abertura da estante por atalhos rápidos com filtro limpo e previsível
+  // Reopening a tab from Home keeps that tab's own filters.
   const handleOpenShelfWithStatus = useCallback(
     (targetStatus: ShelfTab) => {
-      // Limpa filtro textual residual para garantir que a coleção seja exibida
-      setTextQuery('');
-      setSelectedYear(null);
-      setSelectedGenre(null);
-      setSelectedRatingMin(null);
-      setSelectedFormat(null);
       setStatusTab(targetStatus);
       handleBottomTabChange('ESTANTE');
     },
@@ -959,18 +869,8 @@ export const App: React.FC = () => {
     [handleBottomTabChange, performSearch]
   );
 
-  // Limpar filtros (restaura padrões: Autor, Data de Leitura, Todos os formatos, Todas as avaliações)
-  const clearFilters = () => {
-    setTextQuery('');
-    setSelectedYear(null);
-    setSelectedGenre(null);
-    setSelectedRatingMin(null);
-    setSelectedFormat(null);
-    setGroupBy('AUTOR');
-    BookStorage.saveGroupBy('AUTOR');
-    setSortBy('DATA_LEITURA');
-    BookStorage.saveSortBy('DATA_LEITURA');
-  };
+  // Reset only the current tab, keeping its selected cover/list view.
+  const clearFilters = () => updateShelfPresentation({...defaultShelfPresentation(statusTab), viewMode});
 
   return (
     <WoodBackground palette={palette} className="relative">
@@ -1181,6 +1081,7 @@ export const App: React.FC = () => {
               onOpenLoanModal={(book) => handleOpenLoanModal(book)}
               onReturnBook={handleReturnLoan}
               onGoToShelf={() => handleBottomTabChange('ESTANTE')}
+              onOpenReading={() => handleBottomTabChange('LENDO')}
               onSelectShelfTab={(tab) => {
                 setStatusTab(tab);
                 handleBottomTabChange('ESTANTE');

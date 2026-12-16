@@ -1,5 +1,31 @@
 # MinhaEstante — contexto de continuidade para agentes de programação
 
+## Fase 5.5.2 — Estante e filtros por aba — 16/12/2026
+
+**Implementada e preparada localmente, sem APK/instalação ou prova física nova.**
+`ShelfTabs`/`ShelfTabButton` reutilizam a barra e os contadores existentes na ordem
+Meus Livros → Lendo → Lido → Quero Ler → Emprestado. Lendo conserva gate/serviço;
+só o botão muda para o contador comum, sem parênteses. Critérios das abas intactos.
+
+Nenhum + modo Capas usa grade responsiva com o mesmo `BookCoverView` 108 × 160;
+Ano/Autor/Gênero conservam prateleiras horizontais e Lista continua disponível.
+Predicados, ordenação e agrupamento foram extraídos sem mudar seus corpos.
+BookStorage persiste modo, grupo, ordem e demais filtros por catálogo/aba após
+resolver o catálogo no bootstrap. Meus Livros/Quero Ler iniciam Nenhum/Título;
+Lido Ano/Data de leitura. Preferências globais antigas migram uma vez apenas
+para Meus Livros do catálogo original, preservando escolhas/keys antigas sem
+impor esses valores às outras abas/bibliotecas. Emprestados lembra busca e
+Ativos/Histórico. Atalhos da Home conservam os filtros próprios da aba.
+
+14 testes dirigidos, TypeScript, builds público/homologação/shell e tarefas
+Kotlin/Java aprovados. Chrome sintético conferiu grade em 390/1024 px,
+independência, recarga, busca/atalho e retorno da ficha em 500 px. Não é Android.
+Sem SQL/DDL, mudança de leitor/player/backup/Home dinâmica, sync, APK, versão,
+instalação, commit ou push. A homologação 5.5.1 abaixo ainda é a anterior.
+O briefing atual informa o gerenciamento de bibliotecas como homologado;
+não reabrir sua campanha com base em pendências históricas de documentos antigos.
+Detalhes e respostas A–M em [5.5.2 — Estante e filtros](MINHAESTANTE_5_5_2_ESTANTE_FILTROS.md).
+
 ## Fase 5.5.1 — Home dinâmica — 16/12/2026
 
 **APK gerado/auditado e instalado na homologação em 16/12, por solicitações

@@ -17,6 +17,7 @@ import EpubReaderAction from './EpubReaderAction';
 import {AudioPlayerGate} from './AudioPlayerGate';
 import {formatAudioTime} from '../services/reader/audioTime';
 import {audioMessages} from '../services/reader/audioMessages';
+import {ShelfTabButton} from './ShelfTabButton';
 
 export interface ReadingAreaProps {mode:'detail'|'screen'|'home'|'navigation';palette:WoodPalette;book?:Book;books?:Book[];revision?:number;onSelectBook?:(book:Book)=>void;onNavigate?:()=>void;onChanged?:()=>void}
 type Choice={format:TrackedFormat;attachmentId:string|null;filename:string|null};
@@ -83,7 +84,7 @@ export default function ReadingArea({mode,palette,book,books=[],revision=0,onSel
    </div></PaperCard>;
  }
  if(mode==='home'&&!tracked.length)return null;
- if(mode==='navigation')return <button type="button" onClick={onNavigate} className={buttonClass} style={{color:palette.textOnWood}}>{t.reading}{rows.length?` (${rows.length})`:''}</button>;
+ if(mode==='navigation')return <ShelfTabButton palette={palette} onClick={onNavigate} label={t.reading} count={rows.length}/>;
  const closeReader=()=>{setOpened(undefined);changed();};
  const active=book?rows.find(r=>r.bookId===book.id):undefined;
  const selectedChoice=choices[Number(selection)];

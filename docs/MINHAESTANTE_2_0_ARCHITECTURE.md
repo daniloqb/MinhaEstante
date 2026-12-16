@@ -1,5 +1,18 @@
 # MinhaEstante 2.0 — Fundação de Dados e Armazenamento Digital
 
+> Fase 5.5.2 (16/12/2026): `BookStorage` mantém preferências de apresentação
+> versionadas por catálogo/aba em localStorage, lidas após o bootstrap resolver
+> a seleção. Helpers puros definem padrões/validação e extraem os predicados,
+> comparadores e agrupamentos existentes sem alterar os corpos. Chaves globais
+> antigas migram só para Meus Livros/original; demais abas/catálogos têm padrões
+> próprios. `ShelfTabs`/`ShelfTabButton` compartilham a barra/contador existentes;
+> Lendo mantém gate e contagem explícita. Capas/Nenhum usa Grid responsiva com
+> o mesmo componente; demais agrupamentos/Lista preservados. Busca e seleção
+> Ativos/Histórico de Emprestados também persistem por catálogo. Sem SQL/DDL ou
+> alteração dos serviços de leitura, mídia, backup ou Home dinâmica. Testes/builds
+> locais aprovados; sem APK/ensaio Android da 5.5.2.
+> [Escopo, transição e evidências](MINHAESTANTE_5_5_2_ESTANTE_FILTROS.md).
+
 > Fase 5.5.1 (16/12/2026): `DailyDiscoveryFeed` coordena os três serviços de
 > descoberta existentes, com snapshot diário por catálogo/perfil, deduplicação
 > bibliográfica e histórico limitado no `HomeFeedCache`. Pools públicos de 24 h

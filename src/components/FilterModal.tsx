@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { GroupByMode, SortOption, BookFormat } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
 import { X, Filter, BookOpen, Tablet, Headphones } from 'lucide-react';
+import {useI18n} from '../i18n/I18nContext';
 
 interface FilterModalProps {
   palette: WoodPalette;
@@ -36,6 +37,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
   onFormatFilterChange,
   onClearFilters,
 }) => {
+  const {t} = useI18n();
   const currentYear = new Date().getFullYear();
   const [yearInput, setYearInput] = useState<string>(selectedYear ? String(selectedYear) : '');
   const [yearError, setYearError] = useState<string | null>(null);
@@ -114,10 +116,11 @@ export const FilterModal: React.FC<FilterModalProps> = ({
               Agrupamento das Prateleiras
             </label>
             <div className="flex flex-wrap gap-2">
-              {(['ANO', 'AUTOR', 'GENERO'] as GroupByMode[]).map((mode) => {
+              {(['NENHUM', 'ANO', 'AUTOR', 'GENERO'] as GroupByMode[]).map((mode) => {
                 const isSelected = groupBy === mode;
                 const labels: Record<GroupByMode, string> = {
-                  ANO: 'Ano de Leitura / Publicação',
+                  NENHUM: t.home.groupNone,
+                  ANO: t.home.groupReadingYear,
                   AUTOR: 'Autor',
                   GENERO: 'Gênero',
                 };

@@ -66,7 +66,7 @@ export interface Book {
 }
 
 export type ViewMode = 'CAPAS' | 'LISTA';
-export type GroupByMode = 'ANO' | 'AUTOR' | 'GENERO';
+export type GroupByMode = 'NENHUM' | 'ANO' | 'AUTOR' | 'GENERO';
 export type SortOption = 'DATA_LEITURA' | 'TITULO' | 'AUTOR' | 'NOTA' | 'DATA_CADASTRO';
 
 export interface SearchResultBook {
