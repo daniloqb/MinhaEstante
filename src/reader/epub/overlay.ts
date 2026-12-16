@@ -1,13 +1,15 @@
 /** A small UI timer shared by all chrome in the trusted EPUB shell. */
 export function createReaderOverlay(render:(visible:boolean)=>void) {
- let visible=true,disposed=false,timer:ReturnType<typeof setTimeout>|undefined;
- const hold=()=>{clearTimeout(timer);};
- const interact=()=>{hold();if(!disposed&&visible)timer=setTimeout(()=>{visible=false;render(false);},3500);};
+ let visible=true,disposed=false,held=false,timer:ReturnType<typeof setTimeout>|undefined;
+ const clear=()=>{clearTimeout(timer);};
+ const hold=()=>{held=true;clear();};
+ const interact=()=>{clear();if(!disposed&&visible&&!held)timer=setTimeout(()=>{visible=false;render(false);},3500);};
  const show=()=>{if(disposed)return;visible=true;render(true);interact();};
  return {
   show,hold,interact,
-  toggle(){if(disposed)return;hold();if(visible){visible=false;render(false);}else show();},
-  dispose(){disposed=true;hold();},
+  release(){held=false;interact();},
+  toggle(){if(disposed)return;clear();if(visible){visible=false;render(false);}else show();},
+  dispose(){disposed=true;clear();},
  };
 }
 

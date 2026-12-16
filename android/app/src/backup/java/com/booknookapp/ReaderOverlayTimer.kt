@@ -10,10 +10,12 @@ internal class ReaderOverlayTimer(
     var visible = true
         private set
     private var disposed = false
+    private var held = false
     private val hide = Runnable { if (!disposed) { visible = false; render(false) } }
     fun show() { if (disposed) return; visible = true; render(true); interact() }
     fun toggle() { if (disposed) return; if (visible) { cancel(hide); visible = false; render(false) } else show() }
-    fun hold() { cancel(hide) }
-    fun interact() { cancel(hide); if (!disposed && visible) schedule(hide, DELAY_MS) }
+    fun hold() { held = true; cancel(hide) }
+    fun release() { held = false; interact() }
+    fun interact() { cancel(hide); if (!disposed && visible && !held) schedule(hide, DELAY_MS) }
     fun dispose() { disposed = true; cancel(hide) }
 }

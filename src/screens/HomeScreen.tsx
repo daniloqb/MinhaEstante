@@ -3,6 +3,7 @@ import {groupShelfBooks} from '../features/shelf/presentation';
 import React, { useState, useMemo } from 'react';
 import { Book, ShelfTab, ViewMode, GroupByMode, SortOption, BookFormat, getBookFormats } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
+import {ResponsiveShelfGrid} from '../components/ResponsiveShelfGrid';
 import { WoodShelf } from '../components/WoodShelf';
 import { BookCoverView } from '../components/BookCoverView';
 import { PaperCard } from '../components/PaperCard';
@@ -391,8 +392,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </button>
           </div>
         ) : viewMode === 'CAPAS' && groupBy === 'NENHUM' ? (
-          <div key="mode-shelf-grid" className="grid gap-x-6 gap-y-8 px-6 pt-7 w-full min-w-0"
-            style={{gridTemplateColumns: 'repeat(auto-fill, minmax(108px, 1fr))'}}>
+          <ResponsiveShelfGrid key="mode-shelf-grid" palette={palette}>
             {books.map(book => <div key={`grid-book-${book.id}`} className="flex flex-col items-center group min-w-0">
                   <BookCoverView
                     palette={palette}
@@ -409,7 +409,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     }}
                   />
             </div>)}
-          </div>
+          </ResponsiveShelfGrid>
         ) : viewMode === 'CAPAS' ? (
           /* Visualização de Prateleiras com Rolagem Horizontal */
           <div key="mode-shelf-covers" className="flex flex-col gap-8 pt-4">

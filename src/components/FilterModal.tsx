@@ -199,7 +199,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
                     className="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-sans font-medium transition-all border cursor-pointer select-none"
                     style={{
                       backgroundColor: isSelected ? palette.woodBorder : 'transparent',
-                      color: isSelected ? '#FFFFFF' : palette.textOnPaper,
+                      color: isSelected ? palette.textOnWoodBorder : palette.textOnPaper,
                       borderColor: palette.woodBorder,
                     }}
                   >

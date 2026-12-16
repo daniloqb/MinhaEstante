@@ -277,7 +277,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
           >
             <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: `${palette.woodBorder}40` }}>
               <div className="flex items-center gap-2">
-                <Archive size={20} className="text-amber-800" />
+                <Archive size={20} style={{color:palette.warningTextOnPaper}} />
                 <h3 className="font-serif font-bold text-lg" style={{ color: palette.textOnPaper }}>
                   Restaurar Backup Completo (.ZIP)
                 </h3>
@@ -332,10 +332,10 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
                   className="mt-0.5 accent-amber-800"
                 />
                 <div className="flex flex-col gap-0.5 text-xs sm:text-sm font-sans">
-                  <span className="font-semibold text-amber-950">
+                  <span className="font-semibold" style={{color:palette.textOnPaper}}>
                     Substituir biblioteca atual (Recomendado para restauração completa)
                   </span>
-                  <span className="text-xs text-stone-700">
+                  <span className="text-xs" style={{color:palette.textSecondaryOnPaper}}>
                     A biblioteca atual será substituída integralmente pelos dados do backup, garantindo consistência total de capas e IDs.
                   </span>
                 </div>
@@ -360,10 +360,10 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
                   className="mt-0.5 accent-amber-800"
                 />
                 <div className="flex flex-col gap-0.5 text-xs sm:text-sm font-sans">
-                  <span className="font-semibold text-amber-950">
+                  <span className="font-semibold" style={{color:palette.textOnPaper}}>
                     Mesclar com a biblioteca atual
                   </span>
-                  <span className="text-xs text-stone-700">
+                  <span className="text-xs" style={{color:palette.textSecondaryOnPaper}}>
                     Preserva os livros que já estão no aparelho e adiciona os registros e capas novos contidos no ZIP.
                   </span>
                 </div>
@@ -371,8 +371,8 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             </div>
 
             {restoreMode === 'replace' && (
-              <div className="p-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-xs font-sans leading-relaxed flex items-start gap-2 text-amber-950">
-                <AlertTriangle size={16} className="text-amber-800 shrink-0 mt-0.5" />
+              <div className="p-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-xs font-sans leading-relaxed flex items-start gap-2" style={{color:palette.warningTextOnPaper}}>
+                <AlertTriangle size={16} className="shrink-0 mt-0.5" style={{color:palette.warningTextOnPaper}} />
                 <span>
                   <strong>Aviso de segurança:</strong> A biblioteca atual será substituída. Em caso de qualquer falha durante a leitura do ZIP, o sistema reverterá automaticamente a ação para manter seus dados seguros.
                 </span>
@@ -395,7 +395,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
                 type="button"
                 onClick={handleConfirmRestoreZip}
                 className="px-5 py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm shadow-md cursor-pointer hover:brightness-105 active:scale-95 transition-all text-white select-none"
-                style={{ backgroundColor: palette.woodBorder }}
+                style={{ backgroundColor: palette.woodBorder, color: palette.textOnWoodBorder }}
               >
                 Iniciar Restauração
               </button>
@@ -621,7 +621,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
                     className="flex-1 py-2 sm:py-2.5 rounded-lg font-sans font-semibold text-xs sm:text-sm border cursor-pointer transition-colors select-none"
                     style={{
                       backgroundColor: isSelected ? palette.woodBorder : 'transparent',
-                      color: isSelected ? '#FFFFFF' : palette.textOnPaper,
+                      color: isSelected ? palette.textOnWoodBorder : palette.textOnPaper,
                       borderColor: palette.woodBorder,
                     }}
                   >
@@ -873,7 +873,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             <div className="flex items-center justify-between">
               <label className="text-xs sm:text-sm font-semibold font-sans flex items-center gap-1.5" style={{ color: palette.textOnPaper }}>
                 <span>✨ Chave da API Google Gemini</span>
-                <span className="text-[10px] font-sans font-medium px-2 py-0.5 rounded bg-amber-100 text-amber-900">IA / Resumos</span>
+                <span className="text-[10px] font-sans font-medium px-2 py-0.5 rounded" style={{backgroundColor:palette.isLightOak?'#fef3c7':`${palette.goldPrimary}20`,color:palette.warningTextOnPaper}}>IA / Resumos</span>
               </label>
               <span className="text-[10px] opacity-75 font-mono">aistudio.google.com</span>
             </div>
@@ -912,7 +912,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
               className="text-[10px] font-sans px-2.5 py-0.5 rounded font-bold uppercase tracking-wider"
               style={{
                 backgroundColor: '#10b98120',
-                color: '#065f46',
+                color: palette.successTextOnPaper,
                 border: '1px solid #10b98150',
               }}
             >
@@ -928,7 +928,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
               color: palette.textOnPaper,
             }}
           >
-            <p className="font-bold mb-1 text-amber-950 font-serif">
+            <p className="font-bold mb-1 font-serif" style={{color:palette.textOnPaper}}>
               💡 As imagens dos livros ocupam muito espaço no celular?
             </p>
             <p className="mb-2">
@@ -961,7 +961,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             <div
               className="p-2.5 rounded-lg border flex flex-col gap-0.5"
               style={{
-                backgroundColor: remoteCoversCount > 0 ? '#fef3c7' : palette.paperSurfaceElevated,
+                backgroundColor: remoteCoversCount > 0 ? (palette.isLightOak?'#fef3c7':`${palette.goldPrimary}15`) : palette.paperSurfaceElevated,
                 borderColor: remoteCoversCount > 0 ? '#f59e0b' : palette.paperBorder,
               }}
             >
@@ -980,7 +980,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
           {isBatchCaching && batchProgress && (
             <div className="flex flex-col gap-1.5 p-3 rounded-lg bg-black/5 border border-black/10">
               <div className="flex items-center justify-between text-xs font-sans font-bold">
-                <span className="flex items-center gap-1.5 text-amber-900">
+                <span className="flex items-center gap-1.5" style={{color:palette.warningTextOnPaper}}>
                   <Loader2 size={13} className="animate-spin" />
                   Baixando e comprimindo capas...
                 </span>

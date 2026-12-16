@@ -96,7 +96,7 @@ class EpubReaderPlugin:Plugin() {
             root.addView(web,android.widget.FrameLayout.LayoutParams(-1,-1))
             status.visibility=android.view.View.GONE;status.setTextColor(Color.rgb(51,39,30));status.setBackgroundColor(Color.rgb(244,237,223))
             root.addView(status,android.widget.FrameLayout.LayoutParams(-1,-2,android.view.Gravity.CENTER))
-            root.setOnApplyWindowInsetsListener{v,i->v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom);i}
+            root.applyReaderSafeInsets()
             web.settings.apply{javaScriptEnabled=true;allowFileAccess=false;allowContentAccess=false;domStorageEnabled=false;databaseEnabled=false;blockNetworkLoads=true;javaScriptCanOpenWindowsAutomatically=false;setSupportMultipleWindows(false);mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW}
             web.removeJavascriptInterface("searchBoxJavaBridge_");web.removeJavascriptInterface("accessibility");web.removeJavascriptInterface("accessibilityTraversal")
             web.webChromeClient=object:WebChromeClient(){override fun onConsoleMessage(message:ConsoleMessage)=true};web.setDownloadListener{_,_,_,_,_->}

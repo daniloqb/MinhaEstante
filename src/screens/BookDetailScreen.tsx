@@ -161,7 +161,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2 mb-3 text-red-700">
+            <div className="flex items-center gap-2 mb-3" style={{color:palette.errorRustic}}>
               <AlertTriangle size={24} />
               <h3 className="font-serif font-bold text-xl leading-tight">
                 Excluir livro da estante?
@@ -354,7 +354,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
               }}
             >
               <div>
-                <span className="font-serif font-bold text-xs block text-amber-950">
+                <span className="font-serif font-bold text-xs block" style={{color:palette.textOnPaper}}>
                   🔍 Obra Encontrada na Pesquisa
                 </span>
                 <span className="text-[11px] opacity-85" style={{ color: palette.textOnPaper }}>
@@ -470,7 +470,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                   style={{
                     borderColor: '#10b981',
                     backgroundColor: '#10b98120',
-                    color: '#065f46',
+                    color: palette.successTextOnPaper,
                   }}
                 >
                   <Check size={12} />
@@ -482,7 +482,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                   style={{
                     borderColor: '#3b82f6',
                     backgroundColor: '#3b82f620',
-                    color: '#1e40af',
+                    color: palette.infoTextOnPaper,
                   }}
                 >
                   <Bookmark size={12} />
@@ -653,7 +653,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                 <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
                   Resumo da Obra (IA)
                 </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700">
+                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20" style={{color:palette.warningTextOnPaper}}>
                   Online
                 </span>
               </div>
@@ -687,7 +687,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                 <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
                   Onde Comprar
                 </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-700">
+                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20" style={{color:palette.infoTextOnPaper}}>
                   Lojas
                 </span>
               </div>
@@ -722,7 +722,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-xs font-sans font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-900 border border-amber-400/50">
+              <span className="px-2 py-0.5 rounded-full text-xs font-sans font-semibold uppercase tracking-wider bg-amber-500/20 border border-amber-400/50" style={{color:palette.warningTextOnPaper}}>
                 Ativo
               </span>
             </div>
@@ -732,7 +732,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
               style={{ backgroundColor: palette.paperSurfaceElevated, borderColor: palette.paperBorder }}
             >
               <div className="flex items-center gap-1.5 font-semibold" style={{ color: palette.textOnPaper }}>
-                <User size={14} className="opacity-70 text-amber-900 shrink-0" />
+                <User size={14} className="opacity-70 shrink-0" style={{color:palette.warningTextOnPaper}} />
                 <span>Emprestado para: <strong className="underline decoration-amber-500/50">{book.emprestimo.nomePessoa}</strong></span>
               </div>
 
@@ -741,7 +741,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                   <Mail size={13} className="opacity-70 shrink-0" />
                   <a
                     href={`mailto:${book.emprestimo.emailPessoa}?subject=Livro Emprestado: ${encodeURIComponent(book.titulo)}`}
-                    className="hover:underline text-blue-700"
+                    className="hover:underline" style={{color:palette.infoTextOnPaper}}
                   >
                     {book.emprestimo.emailPessoa}
                   </a>

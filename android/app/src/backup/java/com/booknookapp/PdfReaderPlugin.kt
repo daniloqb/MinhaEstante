@@ -118,8 +118,7 @@ class PdfReaderPlugin : Plugin() {
             header.addView(TextView(activity).apply {text=title;textSize=14f;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
                 setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,dp(48),1f))
             horizontal.addView(canvasView);scroll.addView(horizontal)
-            // Fixed gutters keep text reachable under the overlays without repaginating on hide.
-            scroll.setPadding(0,dp(64),0,dp(64));scroll.clipToPadding=true
+            // Bars overlay the full viewport; visibility never changes page size, zoom or scroll.
             root.addView(scroll,FrameLayout.LayoutParams(-1,-1))
             root.addView(header,FrameLayout.LayoutParams(-1,dp(56),Gravity.TOP).apply{setMargins(dp(8),dp(4),dp(8),0)})
             val controls=overlays.bar()
@@ -131,7 +130,7 @@ class PdfReaderPlugin : Plugin() {
             controls.addView(button("+"){scale(zoom*1.3f)}.apply {contentDescription=label("zoomIn")})
             root.addView(controls,FrameLayout.LayoutParams(-1,dp(56),Gravity.BOTTOM).apply{setMargins(dp(8),0,dp(8),dp(4))})
             status.setTextColor(color("textOnPaper","#33271e"));status.textSize=12f;status.visibility=View.GONE;status.setBackgroundColor(color("paperSurface","#f4eddf"));root.addView(status,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
-            root.setOnApplyWindowInsetsListener {v,insets->v.setPadding(insets.systemWindowInsetLeft,insets.systemWindowInsetTop,insets.systemWindowInsetRight,insets.systemWindowInsetBottom);insets}
+            root.applyReaderSafeInsets()
             scroll.setOnScrollChangeListener {_,_,_,_,_->if(initialized && !closed.get()) {
                 val current=canvasView.pageAt(scroll.scrollY+min(dp(60),scroll.height/4))
                 if(current!=page){page=current;updateIndicator();emit("position")}

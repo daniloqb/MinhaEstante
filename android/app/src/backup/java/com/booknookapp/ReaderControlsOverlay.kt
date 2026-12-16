@@ -22,10 +22,13 @@ internal class ReaderControlsOverlay(private val activity: Activity, handler: Ha
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) timer.hold()
             val handled = super.dispatchTouchEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) timer.interact()
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) timer.release()
             return handled
         }
-        override fun dispatchKeyEvent(event: KeyEvent): Boolean { timer.interact(); return super.dispatchKeyEvent(event) }
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_DOWN) timer.hold() else timer.release()
+            return super.dispatchKeyEvent(event)
+        }
     }.apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -34,4 +37,18 @@ internal class ReaderControlsOverlay(private val activity: Activity, handler: Ha
         bars.add(this)
     }
     fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+}
+
+/** Keep reading and controls inside system bars, gesture navigation and display cutouts. */
+internal fun View.applyReaderSafeInsets() {
+    setOnApplyWindowInsetsListener { view, insets ->
+        val cutout = if (android.os.Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
+        view.setPadding(
+            maxOf(insets.systemWindowInsetLeft, cutout?.safeInsetLeft ?: 0),
+            maxOf(insets.systemWindowInsetTop, cutout?.safeInsetTop ?: 0),
+            maxOf(insets.systemWindowInsetRight, cutout?.safeInsetRight ?: 0),
+            maxOf(insets.systemWindowInsetBottom, cutout?.safeInsetBottom ?: 0)
+        )
+        insets
+    }
 }

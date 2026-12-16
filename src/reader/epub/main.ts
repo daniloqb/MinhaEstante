@@ -14,7 +14,9 @@ async function main(){
  const overlay=createReaderOverlay(visible=>{for(const bar of document.querySelectorAll<HTMLElement>('.reader-chrome'))bar.hidden=!visible;});
  for(const bar of document.querySelectorAll<HTMLElement>('.reader-chrome')){
   bar.addEventListener('pointerdown',overlay.hold);
-  for(const name of ['pointerup','pointercancel','input','change','keydown','focusin','click'])bar.addEventListener(name,overlay.interact);
+  for(const name of ['pointerup','pointercancel'])bar.addEventListener(name,overlay.release);
+  for(const name of ['input','change','focusin','click'])bar.addEventListener(name,overlay.interact);
+  bar.addEventListener('keydown',overlay.hold);bar.addEventListener('keyup',overlay.release);
  }
  bindReadingTap(document,()=>overlay.toggle());
  window.addEventListener('pagehide',()=>overlay.dispose(),{once:true});

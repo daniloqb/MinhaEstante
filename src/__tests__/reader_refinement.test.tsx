@@ -19,7 +19,7 @@ describe('reader chrome',()=>{
  });
  it('restarts the deadline, waits for a held control, and cancels after disposal',()=>{
   vi.useFakeTimers();const render=vi.fn(),overlay=createReaderOverlay(render);overlay.show();vi.advanceTimersByTime(3000);overlay.interact();vi.advanceTimersByTime(3000);expect(render).toHaveBeenCalledTimes(1);
-  overlay.hold();vi.advanceTimersByTime(10000);expect(render).toHaveBeenCalledTimes(1);overlay.interact();vi.advanceTimersByTime(3500);expect(render).toHaveBeenLastCalledWith(false);
+  overlay.hold();overlay.interact();vi.advanceTimersByTime(10000);expect(render).toHaveBeenCalledTimes(1);overlay.release();vi.advanceTimersByTime(3500);expect(render).toHaveBeenLastCalledWith(false);
   overlay.show();overlay.dispose();vi.advanceTimersByTime(5000);overlay.toggle();expect(render).toHaveBeenLastCalledWith(true);
  });
  it('distinguishes a tap from scroll, pinch, long press and text selection inside a chapter',()=>{

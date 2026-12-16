@@ -31,7 +31,7 @@ export const PaperCard: React.FC<PaperCardProps> = ({
       style={{
         isolation: 'isolate',
         backgroundColor: elevated ? palette.paperSurfaceElevated : palette.paperSurface,
-        borderColor: `${palette.woodBorder}40`,
+        borderColor: palette.isLightOak ? `${palette.woodBorder}40` : palette.paperBorder,
         boxShadow: elevated
           ? '0 4px 14px -2px rgba(0, 0, 0, 0.25), 0 2px 6px -1px rgba(0, 0, 0, 0.15)'
           : '0 2px 8px -2px rgba(0, 0, 0, 0.2), 0 1px 4px -1px rgba(0, 0, 0, 0.1)',

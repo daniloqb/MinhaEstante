@@ -783,7 +783,7 @@ export const BookEditModal: React.FC<BookEditModalProps> = ({
                 type="button"
                 onClick={handleAddGenre}
                 className="p-2 rounded-lg text-white cursor-pointer hover:brightness-110 active:scale-95"
-                style={{ backgroundColor: palette.woodBorder }}
+                style={{ backgroundColor: palette.woodBorder, color: palette.textOnWoodBorder }}
                 title="Adicionar gênero"
               >
                 <Plus size={16} />
