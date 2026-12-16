@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import React, { ReactElement, ReactNode } from 'react';
+import React, { act } from 'react';
+import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { App } from '../App';
 import { ManualBookScreen } from '../screens/ManualBookScreen';
 import { BookEditModal } from '../components/BookEditModal';
@@ -19,55 +20,94 @@ import { DarkWalnutPalette as palette } from '../theme/woodTheme';
 import { AVAILABLE_LOCALES, LocaleId } from '../i18n/types';
 import { TRANSLATIONS } from '../i18n/translations';
 
-// Renderização rasa: executa os componentes e seus callbacks reais com hooks isolados.
-// Não simula DOM, navegação nativa nem o ciclo completo de renderização do React.
-const hooks = vi.hoisted(() => ({ slots: [] as any[], cursor: 0, locale: 'pt-BR' as LocaleId }));
-vi.mock('react', async (original) => {
-  const actual = await original<typeof import('react') & { default: typeof React }>();
-  const useState = (initial: any) => {
-    const index = hooks.cursor++;
-    if (!(index in hooks.slots)) hooks.slots[index] = typeof initial === 'function' ? initial() : initial;
-    return [hooks.slots[index], (value: any) => {
-      hooks.slots[index] = typeof value === 'function' ? value(hooks.slots[index]) : value;
-    }];
-  };
-  const replacements = {
-    useState,
-    useRef: (initial: any) => useState(() => ({ current: initial }))[0],
-    useEffect: () => {},
-    useMemo: (factory: () => any) => factory(),
-    useCallback: (callback: any) => callback,
-  };
-  return { ...actual, ...replacements, default: { ...actual.default, ...replacements } };
-});
+// Real React renderer: state, effects and layout effects follow React's lifecycle.
+// Screen boundaries are isolated to exercise each screen's own controls and App callbacks.
+const hooks = vi.hoisted(() => ({ locale: 'pt-BR' as LocaleId, target: '' }));
 vi.mock('../i18n/I18nContext', async () => {
   const { TRANSLATIONS: translations } = await import('../i18n/translations');
   return { useI18n: () => ({ t: translations[hooks.locale] }) };
 });
 
-function mount(component: (props: any) => any, props: any, initialState: any[] = []) {
-  hooks.slots = [...initialState];
-  return () => { hooks.cursor = 0; return component(props); };
+vi.mock('../screens/ManualBookScreen', async (original) => {
+  const actual = await original<typeof import('../screens/ManualBookScreen')>();
+  const React = await import('react');
+  return { ManualBookScreen: function ManualBookScreen(props: any) {
+    return hooks.target === 'ManualBookScreen' ? React.createElement(actual.ManualBookScreen, props) : null;
+  } };
+});
+vi.mock('../components/BookEditModal', async (original) => {
+  const actual = await original<typeof import('../components/BookEditModal')>();
+  const React = await import('react');
+  return { BookEditModal: function BookEditModal(props: any) {
+    return hooks.target === 'BookEditModal' ? React.createElement(actual.BookEditModal, props) : null;
+  } };
+});
+vi.mock('../screens/BookDetailScreen', async (original) => {
+  const actual = await original<typeof import('../screens/BookDetailScreen')>();
+  const React = await import('react');
+  return { BookDetailScreen: function BookDetailScreen(props: any) {
+    return hooks.target === 'BookDetailScreen' ? React.createElement(actual.BookDetailScreen, props) : null;
+  } };
+});
+vi.mock('../screens/SearchScreen', async (original) => {
+  const actual = await original<typeof import('../screens/SearchScreen')>();
+  const React = await import('react');
+  return { SearchScreen: function SearchScreen(props: any) {
+    return hooks.target === 'SearchScreen' ? React.createElement(actual.SearchScreen, props) : null;
+  } };
+});
+vi.mock('../screens/LandingHomeScreen', async (original) => {
+  const actual = await original<typeof import('../screens/LandingHomeScreen')>();
+  const React = await import('react');
+  return { LandingHomeScreen: function LandingHomeScreen(props: any) {
+    return hooks.target === 'LandingHomeScreen' ? React.createElement(actual.LandingHomeScreen, props) : null;
+  } };
+});
+vi.mock('../screens/HomeScreen', async (original) => {
+  const actual = await original<typeof import('../screens/HomeScreen')>();
+  const React = await import('react');
+  return { HomeScreen: function HomeScreen(props: any) {
+    return hooks.target === 'HomeScreen' ? React.createElement(actual.HomeScreen, props) : null;
+  } };
+});
+vi.mock('../services/nativeService', () => ({NativeService: {
+  initNativeEnvironment: vi.fn(), registerBackButton: () => () => {},
+}}));
+vi.mock('../components/OfflineIndicator', () => ({OfflineIndicator: () => null}));
+const mounted: ReactTestRenderer[] = [];
+function mount(component: React.ElementType, props: any) {
+  hooks.target = new Map<React.ElementType, string>([[ManualBookScreen, 'ManualBookScreen'], [BookEditModal, 'BookEditModal'], [BookDetailScreen, 'BookDetailScreen'], [SearchScreen, 'SearchScreen'], [LandingHomeScreen, 'LandingHomeScreen']]).get(component) ?? '';
+  let renderer!: ReactTestRenderer;
+  act(() => { renderer = create(React.createElement(component, props)); });
+  mounted.push(renderer);
+  return () => renderer.root;
 }
-function elements(node: ReactNode): ReactElement<any>[] {
-  if (Array.isArray(node)) return node.flatMap(elements);
-  if (!React.isValidElement<any>(node)) return [];
-  return [node, ...elements((node as ReactElement<any>).props.children)];
+function elements(node: ReactTestInstance | string): ReactTestInstance[] {
+  return typeof node === 'string' ? [] : [node, ...node.children.flatMap(elements)];
 }
-function componentProps(tree: ReactNode, type: any): any {
+function callbacks(props: any): any {
+  return new Proxy({...props}, {get(target, key) {
+    const value = target[key];
+    if (typeof value !== 'function' || !String(key).startsWith('on')) return value;
+    return (...args: any[]) => {
+      let result: any;
+      act(() => { result = value(...args); });
+      return result;
+    };
+  }});
+}
+function componentProps(tree: ReactTestInstance, type: any): any {
   const element = elements(tree).find((e) => e.type === type);
   expect(element, `Componente ${type.name} disponível`).toBeDefined();
-  return element!.props;
+  return callbacks(element!.props);
 }
-function content(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(content).join('');
-  return React.isValidElement<any>(node) ? content((node as ReactElement<any>).props.children) : '';
+function content(node: ReactTestInstance | string): string {
+  return typeof node === 'string' ? node : node.children.map(content).join('');
 }
-function button(tree: ReactNode, label: string): any {
+function button(tree: ReactTestInstance, label: string): any {
   const found = elements(tree).find((e) => e.type === 'button' && content(e).trim() === label);
   expect(found, `Botão ${label} disponível`).toBeDefined();
-  return found!.props;
+  return callbacks(found!.props);
 }
 const sample: Book = {
   id: 1, uuid: 'synthetic-ui-book', origem: 'manual', titulo: 'Obra sintética', autores: ['Autor de teste'], generos: [],
@@ -79,9 +119,18 @@ const sample: Book = {
 
 beforeEach(() => {
   hooks.locale = 'pt-BR';
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const events = new EventTarget();
+  vi.stubGlobal('window', Object.assign(events, {
+    scrollY: 0, scrollTo: vi.fn(), history: {pushState: vi.fn(), replaceState: vi.fn()},
+    matchMedia: () => ({matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn()}),
+  }));
+  vi.stubGlobal('document', Object.assign(new EventTarget(), {querySelectorAll: () => [], visibilityState: 'visible'}));
+  vi.spyOn(BookStorage, 'loadBooksFromDatabase').mockResolvedValue([]);
+  vi.spyOn(BookStorage, 'shouldImportLegacyCatalog').mockResolvedValue(false);
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() });
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => { mounted.splice(0).forEach(renderer => renderer.unmount()); }); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('Cadastro, edição e detalhes: callbacks reais de posse e modalidades', () => {
   it.each([
@@ -142,7 +191,7 @@ describe('Cadastro, edição e detalhes: callbacks reais de posse e modalidades'
     expect(componentProps(render(), BookOwnershipToggle).owned).toBe(false);
     const formatButton = elements(render()).find((e) => e.type === 'button' && content(e).trim() === 'Livro Físico');
     expect(formatButton).toBeDefined();
-    formatButton!.props.onClick();
+    callbacks(formatButton!.props).onClick();
     expect(onUpdateBook.mock.calls[0][0]).toMatchObject({ formatos: ['audiolivro', 'fisico'], tenho_fisico: false });
   });
 
@@ -157,17 +206,18 @@ describe('Cadastro, edição e detalhes: callbacks reais de posse e modalidades'
 });
 
 describe('Integração dos callbacks do App, Explorar e contadores', () => {
-  function app(books = [sample]) {
+  async function app(books = [sample]) {
     const save = vi.spyOn(BookStorage, 'saveBookToDatabase').mockImplementation(async (book) => ({ ...book, id: book.id || 42 }));
     const remove = vi.spyOn(BookStorage, 'deleteBookFromDatabase');
-    // Estado inicial da biblioteca e prontidão do banco; efeitos nativos não são executados.
-    const render = mount(App, {}, [books, true]);
+    vi.spyOn(BookStorage, 'loadBooksFromDatabase').mockResolvedValue(books);
+    const render = mount(App, {});
+    await act(async () => {});
     return { render, save, remove };
   }
 
   it('remover posse não exclui registro sem status nem muda metadados', async () => {
     const owned = { ...sample, tenho_fisico: true };
-    const { render, save, remove } = app([owned]);
+    const { render, save, remove } = await app([owned]);
     componentProps(render(), QuickActionModal).onTogglePosse(owned);
     await Promise.resolve();
     expect(save.mock.calls[0][0]).toMatchObject({ ...owned, tenho_fisico: false, dataAtualizacao: expect.any(Number) });
@@ -176,19 +226,19 @@ describe('Integração dos callbacks do App, Explorar e contadores', () => {
   });
 
   it.each(['lido', 'quero_ler', 'lendo', 'abandonado', 'nenhum'] as ReadingStatus[])('status %s mantém posse e modalidades', async (status) => {
-    const { render, save } = app();
+    const { render, save } = await app();
     await componentProps(render(), QuickActionModal).onSetStatusLeitura(sample, status);
     expect(save.mock.calls[0][0]).toMatchObject({ tenho_fisico: false, formatos: ['ebook'], status_leitura: status });
   });
 
   it('ação rápida alterna apenas uma modalidade e mantém as demais', async () => {
-    const { render, save } = app();
+    const { render, save } = await app();
     await componentProps(render(), QuickActionModal).onToggleFormato(sample, 'audiolivro');
     expect(save.mock.calls[0][0]).toMatchObject({ formatos: ['ebook', 'audiolivro'], tenho_fisico: false });
   });
 
   it('Explorar preserva posse em registros existentes ao trocar modalidades ou registrar leitura', async () => {
-    const { render, save } = app();
+    const { render, save } = await app();
     componentProps(render(), LandingHomeScreen).onNavigateToTab('BUSCAR');
     componentProps(render(), SearchScreen).onSelectBookToAdd(sample, ['ebook', 'audiolivro']);
     await Promise.resolve();
@@ -200,7 +250,7 @@ describe('Integração dos callbacks do App, Explorar e contadores', () => {
 
   it('alterar apenas modalidade de livro Lido não preenche datas ausentes', async () => {
     const book = { ...sample, status_leitura: 'lido' as const, anoLeitura: null, mesLeitura: null };
-    const { render, save } = app([book]);
+    const { render, save } = await app([book]);
     componentProps(render(), LandingHomeScreen).onNavigateToTab('BUSCAR');
     componentProps(render(), SearchScreen).onSelectBookToAdd(book, ['ebook', 'audiolivro']);
     await Promise.resolve();
@@ -208,7 +258,7 @@ describe('Integração dos callbacks do App, Explorar e contadores', () => {
   });
 
   it('prévia externa exige confirmação editável ao marcar posse ou leitura', async () => {
-    const { render, save } = app([]);
+    const { render, save } = await app([]);
     componentProps(render(), LandingHomeScreen).onSelectExternalBook(sample);
     componentProps(render(), BookDetailScreen).onTogglePosse();
     expect(componentProps(render(), BookEditModal).book.tenho_fisico).toBe(true);
@@ -228,7 +278,7 @@ describe('Integração dos callbacks do App, Explorar e contadores', () => {
     button(render(), 'Audiolivro').onClick(click);
     expect(onSelectBookToAdd).not.toHaveBeenCalled();
     const card = elements(render()).find((e) => e.type === PaperCard && e.props.onClick)!;
-    card.props.onClick();
+    callbacks(card.props).onClick();
     expect(onSelectBookDetail.mock.calls[0][0]).toMatchObject({ formatos: ['ebook', 'audiolivro'], tenho_fisico: false });
     button(render(), TRANSLATIONS['pt-BR'].ownership.add).onClick(click);
     expect(onSelectBookToAdd.mock.calls[0]).toEqual([sample, ['ebook', 'audiolivro'], undefined, true]);
@@ -238,8 +288,8 @@ describe('Integração dos callbacks do App, Explorar e contadores', () => {
 
   it.each([
     { status: 'nenhum', owned: true }, { status: 'lido', owned: undefined }, { status: 'quero_ler', owned: undefined },
-  ] as const)('nova inclusão $status / posse $owned permite confirmar a escolha no editor', ({ status, owned }) => {
-    const { render, save } = app([]);
+  ] as const)('nova inclusão $status / posse $owned permite confirmar a escolha no editor', async ({ status, owned }) => {
+    const { render, save } = await app([]);
     componentProps(render(), LandingHomeScreen).onNavigateToTab('BUSCAR');
     componentProps(render(), SearchScreen).onSelectBookToAdd(sample, ['audiolivro'], status, owned);
     const pending = componentProps(render(), BookEditModal).book;
@@ -247,12 +297,12 @@ describe('Integração dos callbacks do App, Explorar e contadores', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('Home, navegação, aba e filtro físico concordam sobre posse e modalidades', () => {
+  it('Home, navegação, aba e filtro físico concordam sobre posse e modalidades', async () => {
     const books: Book[] = [
       sample, { ...sample, id: 2, tenho_fisico: true },
       { ...sample, id: 3, tenho_fisico: true, formato: 'audiolivro', formatos: ['audiolivro'] },
     ];
-    const { render } = app(books);
+    const { render } = await app(books);
     const homeProps = componentProps(render(), LandingHomeScreen);
     expect(componentProps(render(), NavigationBottomBar).totalCount).toBe(2);
     homeProps.onOpenShelfWithStatus('todos');
@@ -261,6 +311,26 @@ describe('Integração dos callbacks do App, Explorar e contadores', () => {
     expect(componentProps(render(), HomeScreen).books).toHaveLength(0);
     const renderLanding = mount(LandingHomeScreen, homeProps);
     expect(componentProps(renderLanding(), HomeQuickLinks).counts.meusLivros).toBe(2);
+  });
+
+  it.each(['ficha', 'voltar nativo'])('retorno por %s restaura a rolagem e preserva o filtro da Estante', async (route) => {
+    const owned = {...sample, tenho_fisico: true};
+    const {render} = await app([owned]);
+    componentProps(render(), LandingHomeScreen).onOpenShelfWithStatus('todos');
+    componentProps(render(), HomeScreen).onFormatFilterChange('ebook');
+    Object.defineProperty(window, 'scrollY', {value: 640, configurable: true});
+    componentProps(render(), HomeScreen).onSelectBook(owned);
+    expect(componentProps(render(), BookDetailScreen).book.uuid).toBe(owned.uuid);
+    Object.defineProperty(window, 'scrollY', {value: 0, configurable: true});
+    vi.mocked(window.scrollTo).mockClear();
+    if (route === 'ficha') componentProps(render(), BookDetailScreen).onBack();
+    else act(() => { (window as any).onAndroidBackPressed(); });
+    expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith({top: 640, behavior: 'instant'});
+    expect(componentProps(render(), HomeScreen).selectedFormat).toBe('ebook');
+    expect(componentProps(render(), HomeScreen).books).toEqual([owned]);
+    // A later render must not apply the consumed saved position again.
+    componentProps(render(), HomeScreen).onFormatFilterChange(null);
+    expect(window.scrollTo).toHaveBeenCalledTimes(1);
   });
 
   it('capa de e-book possuído não exibe selo de modalidade física', () => {

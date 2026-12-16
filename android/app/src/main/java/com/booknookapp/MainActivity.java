@@ -18,9 +18,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DigitalLibraryStoragePlugin.class);
-        if (BuildConfig.AUDIOBOOK_ENABLED && (getPackageName().equals("com.booknookapp.dev") || getPackageName().equals("com.booknookapp.homolog"))) {
+        if (BuildConfig.AUDIOBOOK_ENABLED && getPackageName().equals(BuildConfig.APPLICATION_ID) && (getPackageName().equals("com.booknookapp") || getPackageName().equals("com.booknookapp.dev") || getPackageName().equals("com.booknookapp.homolog"))) {
             try { registerPlugin(Class.forName("com.booknookapp.AudiobookPlugin").asSubclass(com.getcapacitor.Plugin.class)); }
-            catch (ClassNotFoundException ignored) { /* Audio is absent from production. */ }
+            catch (ClassNotFoundException ignored) { /* Audio is absent from diagnostic variants. */ }
         }
         if (BuildConfig.BACKUP_ENABLED && getPackageName().equals(BuildConfig.APPLICATION_ID)
                 && (getPackageName().equals("com.booknookapp") || getPackageName().equals("com.booknookapp.dev") || getPackageName().equals("com.booknookapp.homolog"))) {

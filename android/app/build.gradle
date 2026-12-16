@@ -64,6 +64,7 @@ android {
         release {
             // Enabled only with the separately prepared functional Android assets.
             buildConfigField 'boolean', 'BACKUP_ENABLED', project.hasProperty('backupPrimaryAssets') ? 'true' : 'false'
+            buildConfigField 'boolean', 'AUDIOBOOK_ENABLED', project.hasProperty('backupPrimaryAssets') ? 'true' : 'false'
             def releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "booknook-release-key.jks"
             def hasKeystore = file(releaseKeystorePath).exists() || file("../${releaseKeystorePath}").exists() || file("../../${releaseKeystorePath}").exists()
             if (hasKeystore && System.getenv("ANDROID_KEYSTORE_PASSWORD")) {
@@ -78,8 +79,12 @@ android {
     ['debug', 'restoreDebug', 'homologation', 'release'].each { variant ->
         sourceSets[variant].java.srcDir('src/backup/java')
     }
-    ['debug', 'homologation'].each { variant -> sourceSets[variant].java.srcDir('src/audio/java') }
+    ['debug', 'homologation', 'release'].each { variant -> sourceSets[variant].java.srcDir('src/audio/java') }
+    sourceSets.testRelease.java.srcDir('src/testHomologation/java')
     sourceSets.homologation.assets.setSrcDirs([])
+    if (gradle.startParameter.taskNames.any { it ==~ /(?:.*:)?(?:assemble|bundle)Release/ } && !project.hasProperty('backupPrimaryAssets')) {
+        throw new GradleException('Release packaging requires the functional assets prepared by build_release_artifacts.sh')
+    }
     if (gradle.startParameter.taskNames.any { it.contains('Homologation') } && !project.hasProperty('backupHomologationAssets')) {
         throw new GradleException('homologation requires the normal app bundle prepared by build_android_homologation.sh')
     }
@@ -144,6 +149,8 @@ dependencies {
     debugImplementation 'androidx.media3:media3-session:1.11.1'
     homologationImplementation 'androidx.media3:media3-exoplayer:1.11.1'
     homologationImplementation 'androidx.media3:media3-session:1.11.1'
+    releaseImplementation 'androidx.media3:media3-exoplayer:1.11.1'
+    releaseImplementation 'androidx.media3:media3-session:1.11.1'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"

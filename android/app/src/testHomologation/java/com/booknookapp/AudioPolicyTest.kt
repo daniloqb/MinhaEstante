@@ -16,9 +16,11 @@ class AudioPolicyTest {
         for(minutes in listOf(0,15,30,45,60))assertTrue(AudioPolicy.sleep(minutes))
         for(minutes in listOf(-1,1,90))assertFalse(AudioPolicy.sleep(minutes))
     }
-    @Test fun productionAndSyntheticDiagnosticCannotEnableAudio() {
+    @Test fun productPackagesRequireCapabilityAndSyntheticDiagnosticCannotEnableAudio() {
         assertTrue(AudioPolicy.enabled(true,"com.booknookapp.homolog"));assertTrue(AudioPolicy.enabled(true,"com.booknookapp.dev"))
-        for(pkg in listOf("com.booknookapp","com.booknookapp.restoretest","other"))assertFalse(AudioPolicy.enabled(true,pkg))
+        assertTrue(AudioPolicy.enabled(true,"com.booknookapp"))
+        assertFalse(AudioPolicy.enabled(false,"com.booknookapp"))
+        for(pkg in listOf("com.booknookapp.restoretest","other"))assertFalse(AudioPolicy.enabled(true,pkg))
         assertFalse(AudioPolicy.enabled(false,"com.booknookapp.homolog"))
     }
 }

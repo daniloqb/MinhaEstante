@@ -5,6 +5,13 @@ cd "$(dirname "$0")/.."
 # the main release package; --apk always requires explicit authorization.
 LIBRARY_PRIMARY=false
 if [[ "${1:-}" == '--primary' ]]; then LIBRARY_PRIMARY=true; shift; fi
+LIBRARY_PREPARE_ONLY=false
+LIBRARY_PREPARED_DIR=''
+if [[ "${1:-}" == '--prepare-only' ]]; then
+  LIBRARY_PREPARE_ONLY=true; shift
+  LIBRARY_PREPARED_DIR="${1:?Informe um diretório vazio de assets}"; shift
+  [[ -d "$LIBRARY_PREPARED_DIR" && -z "$(ls -A "$LIBRARY_PREPARED_DIR")" ]] || { echo 'Diretório de assets deve existir e estar vazio.' >&2; exit 1; }
+fi
 HOMOLOGATION_APK=false
 if [[ "${1:-}" == '--apk' ]]; then HOMOLOGATION_APK=true; shift; fi
 LIBRARY_APP_ID=com.booknookapp.homolog
@@ -17,7 +24,7 @@ if [[ "$LIBRARY_PRIMARY" == true ]]; then
   LIBRARY_VARIANT=Release
   LIBRARY_ASSETS_PROPERTY=backupPrimaryAssets
 fi
-HOMOLOGATION_ASSETS=$(mktemp -d /tmp/minhaestante-homologation.XXXXXX)
+HOMOLOGATION_ASSETS="${LIBRARY_PREPARED_DIR:-$(mktemp -d /tmp/minhaestante-homologation.XXXXXX)}"
 node_modules/.bin/tsc --noEmit
 node_modules/.bin/vite build --config "$LIBRARY_VITE_CONFIG" --outDir "$HOMOLOGATION_ASSETS/public" --emptyOutDir
 node_modules/.bin/vite build --config vite.epub-reader.config.ts --outDir "$HOMOLOGATION_ASSETS/epub-reader" --emptyOutDir
@@ -40,6 +47,10 @@ const value={...config,android:{...config.android,loggingBehavior:'none',webCont
 delete value.android.buildOptions;
 writeFileSync(`${root}/capacitor.config.json`,JSON.stringify(value));
 JS
+fi
+if [[ "$LIBRARY_PREPARE_ONLY" == true ]]; then
+  echo "Assets independentes: $HOMOLOGATION_ASSETS"
+  exit 0
 fi
 if [[ "$HOMOLOGATION_APK" == true ]]; then
   "${GRADLE_BIN:-android/gradlew}" -p android ":app:assemble$LIBRARY_VARIANT" --offline --no-daemon \

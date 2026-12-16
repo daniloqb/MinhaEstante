@@ -4,7 +4,7 @@ package com.booknookapp
 internal object AudioPolicy {
     val speeds=setOf(.75f,1f,1.25f,1.5f,1.75f,2f)
     const val CHECKPOINT_MS=10_000L
-    fun enabled(capability:Boolean,pkg:String)=capability && pkg in setOf("com.booknookapp.dev","com.booknookapp.homolog")
+    fun enabled(capability:Boolean,pkg:String)=capability && pkg in setOf("com.booknookapp","com.booknookapp.dev","com.booknookapp.homolog")
     fun position(ms:Long,duration:Long?)=ms.coerceAtLeast(0).let{if(duration!=null && duration>0)it.coerceAtMost(duration) else it}
     fun skip(ms:Long,delta:Long,duration:Long?)=position(ms+delta.coerceIn(-15_000,15_000),duration)
     fun sleep(minutes:Int)=minutes in setOf(0,15,30,45,60)
