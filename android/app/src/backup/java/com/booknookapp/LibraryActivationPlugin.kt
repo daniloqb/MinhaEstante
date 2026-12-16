@@ -332,6 +332,9 @@ class LibraryActivationPlugin : Plugin() {
             dirs.put(directory.relativeTo(File(context.applicationInfo.dataDir)).path)
         }
         inventory(identity.root)
+        // Copies made by the reader carry a durable catalog-specific creation proof.
+        EpubTemporaryFiles(context.cacheDir,metadata(File(context.filesDir,"reader-epub-owners-v1")))
+            .inventory(target).forEach(::add)
         val cache=File(context.cacheDir,"synthetic-backup-export/$target")
         if(cache.exists()) {demand(cache.isDirectory && cache.listFiles()?.isEmpty()==true,"RECOVERY_REQUIRED");dirs.put(cache.relativeTo(File(context.applicationInfo.dataDir)).path)}
         for(suffix in listOf("","-wal","-shm","-journal"))File(identity.database.path+suffix).let{if(it.exists())add(it)}

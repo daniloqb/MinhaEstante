@@ -1,3 +1,5 @@
+import {HomeDiscoveryHttp} from './HomeDiscoveryHttp';
+import {DailyDiscoveryFeed} from './DailyDiscoveryFeed';
 import { Book } from '../../types/book';
 import { HomeBookSection, ReadingPreferences, HomeSectionType } from './types';
 import { LocalShelfFeed } from './LocalShelfFeed';
@@ -12,6 +14,8 @@ export interface LoadFeedOptions {
   nytApiKey?: string;
   appleMarket?: string;
   signal?: AbortSignal;
+  readingIds?: readonly number[];
+  onDiscoveryReady?: (sections: HomeBookSection[]) => void;
 }
 
 export class HomeFeedService {
@@ -60,7 +64,7 @@ export class HomeFeedService {
         return PersonalRecommendations.getRecommendedSection(books, prefs, signal);
 
       case 'new-releases':
-        return NewReleasesFeed.getNewReleasesSection(books, signal);
+        return NewReleasesFeed.getNewReleasesSection(books, signal,(input,init)=>HomeDiscoveryHttp.request(input,init));
 
       default:
         throw new Error(`Seção desconhecida: ${type}`);
@@ -88,12 +92,15 @@ export class HomeFeedService {
     const localJourney = LocalShelfFeed.getReadingJourneySection(books);
     onSectionReady(localJourney);
 
+    const publishDiscovery=(sections:HomeBookSection[])=>{
+      if(signal?.aborted)return;
+      if(options?.onDiscoveryReady)options.onDiscoveryReady(sections);else sections.forEach(onSectionReady);
+    };
+    const cachedDiscovery=DailyDiscoveryFeed.cached(books,prefs,options);
+    if(cachedDiscovery.length)publishDiscovery(cachedDiscovery);
+
     // 2. Tarefas assíncronas concorrentes
     const remoteTasks: Array<{ type: HomeSectionType; run: () => Promise<HomeBookSection> }> = [
-      {
-        type: 'trending',
-        run: () => TrendsFeed.getTrendingSection(signal),
-      },
       {
         type: 'apple-books',
         run: () => BestSellersFeed.getAppleBooksSection(options?.appleMarket || 'br', signal),
@@ -103,29 +110,21 @@ export class HomeFeedService {
         run: () => BestSellersFeed.getBestSellersSection(options?.nytApiKey, signal),
       },
       {
-        type: 'genre',
-        run: () => GenreRecommendations.getGenreSection(books, prefs, signal),
-      },
-      {
-        type: 'recommended',
-        run: () => PersonalRecommendations.getRecommendedSection(books, prefs, signal),
-      },
-      {
         type: 'new-releases',
-        run: () => NewReleasesFeed.getNewReleasesSection(books, signal),
+        run: () => NewReleasesFeed.getNewReleasesSection(books, signal,(input,init)=>HomeDiscoveryHttp.request(input,init)),
       },
     ];
 
-    await Promise.allSettled(
-      remoteTasks.map(async (task) => {
+    const remoteLoading=remoteTasks.map(async (task) => {
         try {
           const section = await task.run();
           onSectionReady(section);
         } catch {
           // Mantém estado resiliente em caso de falha isolada
         }
-      })
-    );
+      });
+    const discoveryTask=DailyDiscoveryFeed.load(books,prefs,options).then(publishDiscovery).catch(()=>{});
+    await Promise.allSettled([discoveryTask,...remoteLoading]);
   }
 
   /**
@@ -152,19 +151,17 @@ export class HomeFeedService {
     const readingJourney = LocalShelfFeed.getReadingJourneySection(books);
 
     // Carregamento concorrente das seções remotas
-    const [trendingRes, bestsellersRes, appleRes, genreRes, recommendedRes, newReleasesRes] =
+    const [discoveryRes, bestsellersRes, appleRes, newReleasesRes] =
       await Promise.allSettled([
-        TrendsFeed.getTrendingSection(signal),
+        DailyDiscoveryFeed.load(books,prefs,{signal}),
         BestSellersFeed.getBestSellersSection(nytApiKey, signal),
         BestSellersFeed.getAppleBooksSection('br', signal),
-        GenreRecommendations.getGenreSection(books, prefs, signal),
-        PersonalRecommendations.getRecommendedSection(books, prefs, signal),
-        NewReleasesFeed.getNewReleasesSection(books, signal),
+        NewReleasesFeed.getNewReleasesSection(books, signal,(input,init)=>HomeDiscoveryHttp.request(input,init)),
       ]);
 
     const trending =
-      trendingRes.status === 'fulfilled'
-        ? trendingRes.value
+      discoveryRes.status === 'fulfilled' && discoveryRes.value.some(s=>s.type==='trending')
+        ? discoveryRes.value.find(s=>s.type==='trending')!
         : {
             id: 'section_trending',
             type: 'trending' as const,
@@ -199,8 +196,8 @@ export class HomeFeedService {
           };
 
     const genre =
-      genreRes.status === 'fulfilled'
-        ? genreRes.value
+      discoveryRes.status === 'fulfilled' && discoveryRes.value.some(s=>s.type==='genre')
+        ? discoveryRes.value.find(s=>s.type==='genre')!
         : {
             id: 'section_genre',
             type: 'genre' as const,
@@ -210,8 +207,8 @@ export class HomeFeedService {
           };
 
     const recommended =
-      recommendedRes.status === 'fulfilled'
-        ? recommendedRes.value
+      discoveryRes.status === 'fulfilled' && discoveryRes.value.some(s=>s.type==='recommended')
+        ? discoveryRes.value.find(s=>s.type==='recommended')!
         : {
             id: 'section_recommended',
             type: 'recommended' as const,

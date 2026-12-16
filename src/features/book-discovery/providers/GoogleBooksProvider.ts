@@ -9,7 +9,7 @@ export class GoogleBooksProvider implements BookProvider {
 
   private apiKey?: string;
 
-  constructor(apiKey?: string) {
+  constructor(apiKey?: string, private request: typeof fetch = (...args) => fetch(...args)) {
     this.apiKey = apiKey?.trim() || undefined;
   }
 
@@ -24,10 +24,11 @@ export class GoogleBooksProvider implements BookProvider {
   async search(
     query: BookSearchQuery,
     cursor?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: {allowBackend?: boolean; maxResults?: number}
   ): Promise<ProviderSearchPage> {
     const startIndex = cursor ? parseInt(cursor, 10) || 0 : 0;
-    const maxResults = 30; // Até 40 permitido pelo Google Books
+    const maxResults = Math.min(40,Math.max(1,options?.maxResults??30)); // Até 40 permitido pelo Google Books
 
     let qParam = '';
     if (query.intent === 'isbn' && query.cleanIsbn) {
@@ -48,14 +49,14 @@ export class GoogleBooksProvider implements BookProvider {
     const url = `https://www.googleapis.com/books/v1/volumes?q=${qParam}&startIndex=${startIndex}&maxResults=${maxResults}&hl=pt-BR${keyParam}`;
 
     try {
-      let res = await fetch(url, { signal });
+      let res = await this.request(url, { signal });
 
       // Se a chamada direta falhar e estiver em ambiente web com servidor disponível, tenta o proxy do backend
-      if (!res.ok && typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+      if (!res.ok && options?.allowBackend !== false && typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
         try {
           const proxyKeyParam = this.apiKey ? `&key=${encodeURIComponent(this.apiKey)}` : '';
           const proxyUrl = `/api/books/search?q=${qParam}&cursor=${startIndex}${proxyKeyParam}`;
-          const proxyRes = await fetch(proxyUrl, { signal });
+          const proxyRes = await this.request(proxyUrl, { signal });
           if (proxyRes.ok) {
             const proxyData = await proxyRes.json();
             if (Array.isArray(proxyData.books) && proxyData.books.length > 0) {
@@ -124,7 +125,7 @@ export class GoogleBooksProvider implements BookProvider {
     const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}&maxResults=1&hl=pt-BR${keyParam}`;
 
     try {
-      const res = await fetch(url, { signal });
+      const res = await this.request(url, { signal });
       if (!res.ok) return null;
       const data = await res.json();
       const books = this.parseItems(data.items);
@@ -139,7 +140,7 @@ export class GoogleBooksProvider implements BookProvider {
     const url = `https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(volumeId)}${keyParam}`;
 
     try {
-      const res = await fetch(url, { signal });
+      const res = await this.request(url, { signal });
       if (!res.ok) return null;
       const item = await res.json();
       const books = this.parseItems([item]);

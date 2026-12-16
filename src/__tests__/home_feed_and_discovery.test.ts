@@ -346,7 +346,7 @@ describe('Home Feed & Descoberta Literária (Kindle-inspired Home)', () => {
       const profile = PersonalRecommendations.buildUserProfile(mockBooks);
       expect(profile.topGenres[0]).toBe('ficção científica');
       expect(profile.topAuthors[0]).toBe('Isaac Asimov');
-      expect(profile.genreWeights['ficção científica']).toBeGreaterThan(profile.genreWeights['filosofia']);
+      expect(profile.genreWeights['science_fiction']).toBeGreaterThan(profile.genreWeights['philosophy']);
     });
 
     it('exclui rigorosamente livros que o usuário já possui na estante', async () => {

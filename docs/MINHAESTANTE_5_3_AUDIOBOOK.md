@@ -1,5 +1,12 @@
 # MinhaEstante 2.0 — Fase 5.3: audiolivros
 
+**Atualização na solicitação da fase 5.4 (14/12/2026):** o usuário relata ter
+testado o player no smartphone, com funcionamento muito satisfatório. Esse relato
+constitui aceitação geral de uso; não discrimina codecs, capítulos, concorrência
+SQLite ou todos os cenários A–M. O player foi preservado. A indicação de reprodução
+pendente abaixo descreve a entrega anterior a esse retorno; ver a
+[revisão 5.4](MINHAESTANTE_5_4_ESTABILIZACAO.md).
+
 Implementação em **14/12/2026**, na branch `feature/posse-independente`.
 **Homologação instalada para testes; reprodução física ainda pendente.** Após
 autorização explícita, o APK 32 / 2.0-32 e seu pacote de testes foram gerados e

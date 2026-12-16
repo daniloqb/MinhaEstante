@@ -1,3 +1,4 @@
+import {DailyDiscoveryFeed} from '../features/home-feed/DailyDiscoveryFeed';
 import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Book, SearchResultBook, ShelfTab, isBookOwned } from '../types/book';
@@ -62,8 +63,9 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
   const [preferences, setPreferences] = useState<ReadingPreferences>(() =>
     ReadingPreferencesService.getPreferences()
   );
+  const [readingIds,setReadingIds]=useState<number[]>([]);
   const [sections, setSections] = useState<HomeBookSection[]>(() =>
-    sortSections(HomeFeedService.getLocalSections(books))
+    sortSections([...HomeFeedService.getLocalSections(books),...DailyDiscoveryFeed.cached(books,preferences)])
   );
   const [isLoadingRemote, setIsLoadingRemote] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -73,7 +75,39 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   const activeAbortRef = useRef<AbortController | null>(null);
+  const pendingDiscoveryRef=useRef<HomeBookSection[]|null>(null);
   const lastFetchTimeRef = useRef<number>(0);
+
+  useEffect(()=>{
+    let alive=true;
+    async function refreshTracking(){
+      if(!__ATTACHMENTS_DEV_BUILD__)return;
+      try {
+        const[{ReadingTrackingService},{DatabaseService},{activeCatalogId}]=await Promise.all([
+          import('../services/reader/ReadingTracking'),import('../services/database/databaseService'),import('../services/library/activeCatalog')]);
+        const rows=await new ReadingTrackingService(DatabaseService.getInstance(),activeCatalogId).list();
+        const ids=rows.map(row=>row.bookId).sort((a,b)=>a-b);
+        if(alive)setReadingIds(previous=>previous.join(',')===ids.join(',')?previous:ids);
+      }catch{/* The feed stays useful with bibliographic data if tracking cannot be read. */}
+    }
+    void refreshTracking();window.addEventListener('reading-tracking-changed',refreshTracking);
+    return()=>{alive=false;window.removeEventListener('reading-tracking-changed',refreshTracking);};
+  },[books]);
+
+  const updateDiscoveryState=useCallback((discovery:HomeBookSection[])=>{
+    // Keep the DOM/carousels and the scroll position. A refresh received while browsing is staged.
+    const scrollTop=window.scrollY||document.scrollingElement?.scrollTop||0;
+    if(scrollTop>80){pendingDiscoveryRef.current=discovery;return;}
+    pendingDiscoveryRef.current=null;
+    const timestamps=discovery.map(s=>s.lastUpdated).filter((n):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0);
+    if(timestamps.length){setLastUpdated(Math.max(...timestamps));setIsCached(discovery.filter(s=>s.books.length).every(s=>s.isCached));}
+    setSections(previous=>sortSections(DailyDiscoveryFeed.merge(previous,discovery)));
+  },[]);
+  useEffect(()=>{
+    const scroller=window;
+    const flush=()=>{if(pendingDiscoveryRef.current)updateDiscoveryState(pendingDiscoveryRef.current);};
+    scroller.addEventListener('scroll',flush,{passive:true});return()=>scroller.removeEventListener('scroll',flush);
+  },[updateDiscoveryState]);
 
   // Contadores reais da coleção
   const counts = useMemo(() => {
@@ -121,7 +155,7 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
         await HomeFeedService.loadAllProgressive(
           books,
           preferences,
-          { signal: controller.signal },
+          { signal: controller.signal, readingIds, onDiscoveryReady:updateDiscoveryState },
           (section) => {
             if (!controller.signal.aborted) {
               updateSectionState(section);
@@ -129,9 +163,6 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
           }
         );
         lastFetchTimeRef.current = Date.now();
-        if (!controller.signal.aborted) {
-          setLastUpdated(Date.now());
-        }
       } catch (err: any) {
         if (!controller.signal.aborted) {
           console.warn('Erro ao carregar feed progressivo:', err);
@@ -143,7 +174,7 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
         }
       }
     },
-    [books, preferences, updateSectionState]
+    [books, preferences, readingIds, updateSectionState, updateDiscoveryState]
   );
 
   // Revalidação inteligente se o app voltar de segundo plano ou ficar online após período ocioso

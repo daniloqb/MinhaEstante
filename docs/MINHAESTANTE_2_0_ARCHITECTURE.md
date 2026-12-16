@@ -1,5 +1,31 @@
 # MinhaEstante 2.0 — Fundação de Dados e Armazenamento Digital
 
+> Fase 5.5.1 (16/12/2026): `DailyDiscoveryFeed` coordena os três serviços de
+> descoberta existentes, com snapshot diário por catálogo/perfil, deduplicação
+> bibliográfica e histórico limitado no `HomeFeedCache`. Pools públicos de 24 h
+> são reutilizados até sete dias em falhas; `HomeDiscoveryHttp` compartilha ritmo,
+> timeout/corpo limitado e cooldown por origem, inclusive no transporte já existente
+> de Lançamentos. Open Library diário/semanal identifica tendências internacionais;
+> Subjects/Search paginados e Google opcional fornecem metadados candidatos.
+> Perfil/rotação usam interesses reais, avaliação e leitura deliberada, sem posse
+> como preferência ou envio do catálogo completo. A Home publica os três blocos
+> em conjunto e adia a troca recebida durante rolagem; JSX/visual preservados.
+> Nenhuma alteração nativa/SQL/backup/player. Testes e compilação local aprovados;
+> APK de homologação gerado/auditado sob solicitação específica em 16/12, com
+> versão/certificado preservados; atualização autorizada da homologação com hash
+> relido idêntico e abertura COLD aprovada. Principal preservado. Cenários
+> funcionais da nova Home no Android continuam pendentes.
+> [Contrato e evidências 5.5.1](MINHAESTANTE_5_5_1_HOME_DINAMICA.md).
+
+> Revisão 5.4 (14/12, retomada em 16/12/2026): novas cópias privadas EPUB passam
+> por `EpubTemporaryFiles`, com intenção durável por catálogo nos metadados existentes.
+> Cópias registradas e sem leitor vivo podem ser recuperadas antes de outra abertura;
+> o plano de exclusão da biblioteca incorpora somente o temporário com essa prova.
+> Leitores vivos, temporários legados sem prova e arquivos desconhecidos permanecem
+> protegidos. Não há alteração de SQL, player ou formato de backup. Código local
+> compilado e APK conferido/atualizado na homologação em 16/12, com hash igual ao
+> previamente instalado; cenários funcionais da correção e da 5.2 continuam pendentes. [Escopo e evidências da estabilização](MINHAESTANTE_5_4_ESTABILIZACAO.md).
+
 > Fase 5.3 (14/12/2026): `src/audio` contém um ExoPlayer/MediaSessionService e bridge
 > nativos, somente DEV/homologação. `AudioCheckpointStore` adapta as tabelas existentes
 > de posição/tracking à gravação sem Activity/JS; fila serial, transação curta,

@@ -63,7 +63,7 @@ export class ReadingPreferencesService {
    */
   static suggestGenresFromLibrary(books: Book[]): string[] {
     if (!books || books.length === 0) {
-      return ['Literatura Clássica', 'Ficção Científica', 'Filosofia', 'História', 'Romance'];
+      return [];
     }
 
     const genreScores: Record<string, number> = {};
@@ -101,7 +101,7 @@ export class ReadingPreferencesService {
 
   static completeOnboarding(selectedGenres: string[]): ReadingPreferences {
     return this.savePreferences({
-      favoriteGenres: selectedGenres.length > 0 ? selectedGenres : ['Literatura Clássica', 'Romance'],
+      favoriteGenres: selectedGenres,
       hasCompletedOnboarding: true,
     });
   }

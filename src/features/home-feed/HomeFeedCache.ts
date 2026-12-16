@@ -1,8 +1,8 @@
 import { HomeBookSection, ReadingPreferences } from './types';
 import { Book } from '../../types/book';
 
-export interface CacheEntry {
-  section: HomeBookSection;
+export interface CacheEntry<T = HomeBookSection> {
+  section: T;
   timestamp: number;
   ttlMs: number;
   profileSignature?: string;
@@ -12,7 +12,7 @@ const CACHE_STORAGE_PREFIX = 'mashelf_home_cache_';
 const PROFILE_KEY_PREFIX = 'personalized_';
 
 export class HomeFeedCache {
-  private static memoryCache = new Map<string, CacheEntry>();
+  private static memoryCache = new Map<string, CacheEntry<unknown>>();
   private static inFlightRequests = new Map<string, Promise<any>>();
 
   /**
@@ -72,10 +72,11 @@ export class HomeFeedCache {
   /**
    * Obtém item do cache (memória com fallback para LocalStorage)
    */
-  static get(
+  static get<T = HomeBookSection>(
     key: string,
-    currentProfileSignature?: string
-  ): { section: HomeBookSection; isStale: boolean; timestamp: number } | null {
+    currentProfileSignature?: string,
+    now = Date.now()
+  ): { section: T; isStale: boolean; timestamp: number } | null {
     // 1. Memória
     let entry = this.memoryCache.get(key);
 
@@ -97,6 +98,9 @@ export class HomeFeedCache {
     }
 
     if (!entry) return null;
+    if(typeof entry!=='object'||!Number.isFinite(entry.timestamp)||!Number.isFinite(entry.ttlMs)||!Object.prototype.hasOwnProperty.call(entry,'section')) {
+      this.delete(key);return null;
+    }
 
     // Se for cache personalizado e houver assinatura fornecida, verifica incompatibilidade
     if (key.startsWith(PROFILE_KEY_PREFIX) && currentProfileSignature) {
@@ -107,11 +111,11 @@ export class HomeFeedCache {
       }
     }
 
-    const age = Date.now() - entry.timestamp;
+    const age = now - entry.timestamp;
     const isStale = age > entry.ttlMs;
 
     return {
-      section: entry.section,
+      section: entry.section as T,
       isStale,
       timestamp: entry.timestamp,
     };
@@ -120,15 +124,16 @@ export class HomeFeedCache {
   /**
    * Armazena no cache com TTL e assinatura opcional
    */
-  static set(
+  static set<T = HomeBookSection>(
     key: string,
-    section: HomeBookSection,
+    section: T,
     ttlMs: number,
-    profileSignature?: string
+    profileSignature?: string,
+    now = Date.now()
   ): void {
-    const entry: CacheEntry = {
+    const entry: CacheEntry<T> = {
       section,
-      timestamp: Date.now(),
+      timestamp: now,
       ttlMs,
       profileSignature,
     };
@@ -142,6 +147,22 @@ export class HomeFeedCache {
     } catch (e) {
       console.warn('Falha ao persistir cache da Home no LocalStorage:', e);
     }
+  }
+
+  /** Bound only the new discovery records; never remove other Home caches or user data. */
+  static trimFamily(prefix: string, limit: number): void {
+    const entries = new Map<string, number>();
+    for (const [key, entry] of this.memoryCache) if (key.startsWith(prefix)) entries.set(key, entry.timestamp);
+    try {
+      for (let i=0; i<localStorage.length; i++) {
+        const storageKey=localStorage.key(i);
+        if (!storageKey?.startsWith(CACHE_STORAGE_PREFIX+prefix)) continue;
+        const key=storageKey.slice(CACHE_STORAGE_PREFIX.length);
+        const value=JSON.parse(localStorage.getItem(storageKey)||'null');
+        if (typeof value?.timestamp==='number') entries.set(key,value.timestamp);
+      }
+    } catch { /* Storage can be unavailable or full; the in-memory bound still applies. */ }
+    [...entries].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(limit).forEach(([key])=>this.delete(key));
   }
 
   /**

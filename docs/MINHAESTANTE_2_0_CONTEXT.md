@@ -1,5 +1,75 @@
 # MinhaEstante — contexto de continuidade para agentes de programação
 
+## Fase 5.5.1 — Home dinâmica — 16/12/2026
+
+**APK gerado/auditado e instalado na homologação em 16/12, por solicitações
+explícitas.** Success, hash relido idêntico, abertura Status: ok / COLD e processo
+ativo. Cenários funcionais específicos da Home ainda pendentes.
+Homologação 32 / 2.0-32, certificado preservado,
+16.803.969 bytes, SHA-256
+`6b164c8a6efa5a124e2f4fd57e5b0fedafd6519a8806abb78f65f0871c138ddd`.
+Os 54 assets Web e quatro do shell conferem com a preparação aprovada. Data
+original/diretório de dados preservados; principal 31 / 2.0-31 e seu APK/metadados
+inalterados. Sem consulta a banco privado ou cenário funcional novo da Home.
+Não apresentar a instalação anterior 5.4 como teste da 5.5.1.
+Escopo: alimentação de Em alta entre leitores,
+Recomendados para você e Porque você gosta de…; JSX/estilos/cards/ordem preservados.
+
+Repetição diagnosticada: primeira página fixa, perfil limitado a um gênero,
+seleção quase constante, padrões inventados e falta de deduplicação entre blocos;
+o cache anterior já expirava. Open Library diário/semanal fornece tendências
+internacionais com ranks originais; Subjects/Search paginados fornecem candidatos
+personalizados. Google existente é complemento/fallback bibliográfico opcional,
+sem ranking, backend ou IA nesse fluxo. Perfil distingue avaliação, Lido, Quero Ler
+e vínculo explícito Lendo; posse não conta. Temas vêm dos gêneros reais, sem criar
+interesses para preencher a Home.
+
+`DailyDiscoveryFeed` coordena os três feeds existentes, seleção diária estável por
+catálogo/perfil, deduplicação e histórico limitado. Pools 24 h; último válido até
+sete dias; 32 registros no novo namespace do cache. Transporte compartilhado com
+Lançamentos limita chamadas por origem, corpo/tempo e cooldowns. Locais/cache
+aparecem antes da rede; resultado recebido durante rolagem aguarda retorno ao topo.
+Revalidação de fonte, troca dos bytes externos e rotação local são fatos distintos.
+
+55 testes JS dirigidos, TypeScript, bundles público/homologação/shell e compilação
+Kotlin/Java sem APK aprovados; Chrome isolado sintético verificou os três blocos,
+deduplicação, estabilidade, rolagem e cache offline. Isso não é Android nem prova
+de que a fonte mudou entre dias. Sem nova campanha de leitores/áudio/backup,
+SQL/DDL, versão/assinatura, commit ou push. Regras, fontes, respostas
+A–O e limites em [5.5.1 — Home dinâmica](MINHAESTANTE_5_5_1_HOME_DINAMICA.md).
+
+## Fase 5.4 — revisão de estabilidade — 14/12/2026
+
+**Instalação autorizada em 16/12/2026:** `instalar o .apk` autorizou gerar/auditar e
+atualizar somente a homologação 32 / 2.0-32. Success, hash relido idêntico, abertura
+COLD e processo ativo; certificado, versão, instalação original e dados preservados.
+APK `d2554968f618aa7c9c5a6d1b9bcbdbb49a66e84df19212adb886bf086eab017e`,
+16.797.897 bytes, já idêntico ao instalado antes da reaplicação. A conferência
+supera a suposição anterior de correção ainda não instalada; não se atribui a
+presença prévia a uma ação específica. Principal 31 / 2.0-31 com APK/metadados
+inalterados. Sem teste funcional novo ou encerramento físico da 5.2.
+
+Retomada em **16/12/2026**: código local preservado; 24 testes JS de bibliotecas,
+16 JVM de temporários/ativação/exclusão, TypeScript e build/compilação da
+homologação sem APK aprovados. Arquitetura atualizada. ADB sem dispositivos;
+o usuário avisará quando conectar. Sem instalação ou cenário físico novo, sem
+encerrar a 5.2 ou atribuir a correção ao APK do aparelho. Detalhes no adendo da 5.4.
+
+O usuário relata uso muito satisfatório do audiolivro no smartphone. Preservar
+essa aceitação; as pendências físicas específicas abaixo não negam esse relato.
+A revisão confirmou os fluxos existentes da 5.2, sem refazê-los. A fase ainda
+não está encerrada como homologada: faltam criação vazia/cadastro/reabertura e
+exclusão sintética no Android. Não havia aparelho conectado nesta tarefa.
+
+Corrigida localmente a lacuna dos novos temporários EPUB: prova durável antes da
+cópia, identidade por catálogo, proteção de leitores vivos, recuperação de cópias
+abandonadas na próxima abertura e inventário no executor de exclusão existente.
+Temporários legados sem prova continuam preservados e podem consumir a quota;
+não foi verificado se existem no aparelho. APK atual conferido na homologação em
+16/12; validação funcional da correção ainda pendente.
+Sem alteração do player, SQL/backup/visual, APK, versão ou instalação principal.
+Diagnóstico, verificações e limites em [5.4 — estabilização](MINHAESTANTE_5_4_ESTABILIZACAO.md).
+
 ## Fase 5.3 — áudio preparado para homologação — 14/12/2026
 
 Implementados ExoPlayer/MediaSessionService (Media3 1.11.1), UI de audiolivro,

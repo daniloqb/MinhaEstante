@@ -46,7 +46,8 @@ export class NewReleasesFeed {
 
   static async getNewReleasesSection(
     books: Book[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    request: typeof fetch = (...args) => fetch(...args)
   ): Promise<HomeBookSection> {
     const cached = HomeFeedCache.get(this.CACHE_KEY);
     if (cached && !cached.isStale) {
@@ -69,11 +70,11 @@ export class NewReleasesFeed {
       try {
         // Consulta na Open Library com ordenação por novidades recentes (termo com 3+ caracteres para evitar HTTP 422)
         const olUrl = `https://openlibrary.org/search.json?q=livros&sort=new&limit=30`;
-        let res = await fetch(olUrl, { signal: controller.signal });
+        let res = await request(olUrl, { signal: controller.signal });
 
         if (!res.ok) {
           // Fallback para termo literário alternativo
-          res = await fetch('https://openlibrary.org/search.json?q=literatura&sort=new&limit=30', {
+          res = await request('https://openlibrary.org/search.json?q=literatura&sort=new&limit=30', {
             signal: controller.signal,
           });
         }

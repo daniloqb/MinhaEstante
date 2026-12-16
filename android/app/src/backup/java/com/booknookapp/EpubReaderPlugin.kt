@@ -28,6 +28,8 @@ class EpubReaderPlugin:Plugin() {
     private var destroyed=false
     private var reader:Reader?=null
     @Volatile private var openingId:String?=null
+    private val temporaryFiles by lazy { EpubTemporaryFiles(context.cacheDir,
+        SyntheticExportCatalog.metadata(File(context.filesDir,"reader-epub-owners-v1"))) }
     @PluginMethod fun open(call:PluginCall) {
         try {BackupAppEnvironment.assert(context);check(BackupAppEnvironment.ordinary(context))}catch(_:Exception){call.reject("UNAVAILABLE");return}
         if(!busy.compareAndSet(false,true)){call.reject("BUSY");return}
@@ -38,9 +40,7 @@ class EpubReaderPlugin:Plugin() {
                 check(openingId?.matches(Regex("[a-f0-9-]{36}"))==true)
                 access=NativeReaderAccess.open(context,bridge,call,"epub")
                 check(access.size in 1..EpubArchivePolicy.ZIP_LIMIT)
-                val retained=context.cacheDir.listFiles {candidate->candidate.name.startsWith("reader-epub-")&&candidate.name.endsWith(".epub")}?.toList()?:emptyList()
-                check(retained.size<3 && retained.sumOf{it.length()}+access.size<=128L*1024*1024)
-                file=File.createTempFile("reader-epub-",".epub",context.cacheDir)
+                file=temporaryFiles.create(access.identity.catalogId,access.size)
                 val sha=MessageDigest.getInstance("SHA-256");var copied=0L
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(android.os.ParcelFileDescriptor.dup(access.document.descriptor.fileDescriptor)).use {input->
                     file.outputStream().use {output->val buffer=ByteArray(65536);while(true){check(!cancelled.get());val n=input.read(buffer);if(n<0)break;copied+=n;check(copied<=EpubArchivePolicy.ZIP_LIMIT);sha.update(buffer,0,n);output.write(buffer,0,n)}}
@@ -49,8 +49,8 @@ class EpubReaderPlugin:Plugin() {
                 archive=Archive(file)
                 val opened=access;val copiedFile=file;val openedArchive=archive
                 main.post {try{check(!cancelled.get());reader=Reader(call,opened,copiedFile,openedArchive).also{it.show()}}
-                    catch(_:Exception){worker.execute{openedArchive.close();copiedFile.delete();opened.document.close();busy.set(false);call.reject("UNAVAILABLE");if(destroyed)worker.shutdown()}}}
-            }catch(e:Exception){runCatching{archive?.close()};file?.delete();runCatching{access?.document?.close()};busy.set(false);call.reject(if(e.message=="DRM_UNSUPPORTED")"DRM_UNSUPPORTED" else "UNAVAILABLE");if(destroyed)worker.shutdown()}
+                    catch(_:Exception){worker.execute{openedArchive.close();temporaryFiles.release(copiedFile);opened.document.close();busy.set(false);call.reject("UNAVAILABLE");if(destroyed)worker.shutdown()}}}
+            }catch(e:Exception){runCatching{archive?.close()};file?.let{temporaryFiles.release(it)};runCatching{access?.document?.close()};busy.set(false);call.reject(if(e.message=="DRM_UNSUPPORTED")"DRM_UNSUPPORTED" else "UNAVAILABLE");if(destroyed)worker.shutdown()}
         }
     }
     @PluginMethod fun close(call:PluginCall){main.post{if(openingId==call.getString("readerId")){cancelled.set(true);reader?.close()};call.resolve()}}
@@ -157,7 +157,7 @@ class EpubReaderPlugin:Plugin() {
         fun close(){if(!closed.compareAndSet(false,true))return;main.removeCallbacks(poll)
             val once=AtomicBoolean();val finish={if(once.compareAndSet(false,true)){
                 dialog.dismiss();web.stopLoading();web.destroy();reader=null
-                worker.execute{try{archive.close()}finally{file.delete();access.document.close();main.post{busy.set(false);call.resolve(last)};if(destroyed)worker.shutdown()}}
+                worker.execute{try{archive.close()}finally{temporaryFiles.release(file);access.document.close();main.post{busy.set(false);call.resolve(last)};if(destroyed)worker.shutdown()}}
             };Unit}
             sample(true,finish);main.postDelayed({finish()},1000)
         }
