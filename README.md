@@ -1,68 +1,129 @@
-# Minha Estante 📚
+<div align="center">
+  <img src="public/marketing/app-icon.webp" width="128" alt="Ícone do MinhaEstante: livros coloridos sobre uma prateleira, com arco dourado" />
 
-Aplicativo web React responsivo para registro de leituras e lista de interesse ("Quero Ler"), com funcionamento 100% offline, persistência local no navegador, e identidade visual imersiva de biblioteca clássica em madeira nobre e papel envelhecido.
+  # MinhaEstante 📚
 
-Reescrito a partir do aplicativo original em Android para React + Vite + TypeScript e Tailwind CSS, preservando integralmente todas as funcionalidades, regras de negócio e estética original.
+  **Sua biblioteca, suas leituras, sua história.**
 
----
+  Catálogo pessoal de livros físicos, e-books e audiolivros, com uma estante visual inspirada em madeira nobre, leitura integrada e armazenamento local.
 
-## 🎨 Identidade Visual & Design System
+  [Conheça os recursos](public/funcionalidades.html) · [Como usar](public/ajuda.html) · [Problemas e sugestões](https://github.com/daniloqb/MinhaEstante/issues)
+</div>
 
-- **Madeira Escura / Nogueira Clássica**: Fundo em `#4A2C1A` com veios de madeira, topo e navegação em `#2E1A0F` com filete de acabamento em latão dourado `#8B5A33`.
-- **Prateleiras 3D**: Prateleiras chanfradas (`#7A4A2A`) com reflexo dourado superior e sombra projetada inferior.
-- **Lombadas e Capas Realistas**: Capas com sombra lateral simulando lombada e cantos arredondados. Quando não há imagem de capa, uma capa clássica ornamental em serifada com moldura em latão dourado é gerada dinamicamente.
-- **Cartões em Papel Envelhecido**: Superfície em `#F3E6CF` com bordas suaves e tipografia elegante.
-- **Tipografia**:
-  - **Cormorant Garamond**: Títulos, cabeçalhos das prateleiras, nomes dos livros e grandes números estatísticos.
-  - **Source Sans 3**: Textos corridos, rótulos, botões e campos de entrada.
-- **Tema Alternativo "Carvalho Claro"**: Opção nas configurações com madeira clara (`#C8A27A` / `#A67C52`).
+![Biblioteca clássica em tons de nogueira](public/marketing/banner-biblioteca.webp)
 
----
+## Sobre o aplicativo
 
-## 🚀 Funcionalidades
+O **MinhaEstante 2.0** é um aplicativo de organização e acompanhamento de leituras para **Android** e interface **Web/PWA**. Ele reúne seu catálogo, suas listas de leitura e seus arquivos digitais em uma experiência que lembra uma biblioteca pessoal. Seus livros e registros são armazenados localmente; recursos de descoberta e consulta a bases bibliográficas dependem de internet.
 
-1. **Estante (Modo Capas)**: Livros em pé sobre prateleiras de madeira, com rolagem horizontal dentro de cada prateleira e rolagem vertical entre prateleiras. Agrupamento por Ano (com "Sem data" no final), Autor ou Gênero.
-2. **Estante (Modo Lista)**: Lista vertical em cartões de papel envelhecido com miniatura, título, autores, gêneros, avaliação em estrelas e data da leitura.
-3. **Busca Unificada nas APIs**: Consulta simultânea na **Google Books API** e **Open Library**, com remoção inteligente de duplicatas por ISBN ou título+autor, e fallback de capas.
-4. **Cadastro Manual**: Formulário completo para inclusão de livros físicos ou raros, com pré-visualização em tempo real da capa gerada.
-5. **Detalhes da Obra**: Visão do livro em pé sobre a prateleira, metadados (editora, ano, páginas, ISBN), sinopse expansível e observações pessoais.
-6. **Avaliação 0 a 10**: Seletor de 10 estrelas douradas interativas, suporte a "Sem nota" e seletor rápido de mês/ano.
-7. **Estatísticas da Biblioteca**: Gráfico de barras "Livros lidos por ano", total de páginas lidas, média de notas e rankings dos autores e gêneros mais lidos.
-8. **Backup e Sincronização**: Exportação e importação em CSV e JSON com download direto de arquivo ou cópia.
-9. **Detecção de Duplicatas**: Ao adicionar livro da busca, detecta se a obra já existe na estante por ISBN ou título e oferece opção de abrir o registro existente ou cadastrar como novo.
+> **Disponibilidade:** a versão 2.0-33 foi submetida à análise da Google Play em dezembro de 2026. A disponibilização depende da aprovação e da configuração da trilha de publicação. A fase 5.6 contém melhorias posteriores em homologação; não confundir código em desenvolvimento com recursos já distribuídos na loja.
 
----
+## Funcionalidades
 
-## 📋 Formato do CSV para Importação
+### 📚 Biblioteca visual e organização
 
-O app aceita planilhas no formato CSV padrão. Exemplo:
+- **Minha Estante:** modos de capas e lista, com prateleiras de madeira e rolagem vertical; no agrupamento **Nenhum**, a grade responsiva possui uma base visual por linha.
+- **Abas específicas:** Meus Livros, Lendo, Lido, Quero Ler e Emprestado.
+- **Agrupamentos:** Nenhum, ano de leitura, autor e gênero, conforme a aba e apresentação disponíveis.
+- **Preferências independentes:** organização, ordenação, busca, visualização e filtros persistidos por aba e por biblioteca, quando aplicáveis.
+- **Bibliotecas separadas:** criar uma biblioteca vazia, alternar catálogos e excluir bibliotecas inativas elegíveis, sem misturar os acervos.
+- **Livro não é sinônimo de exemplar físico:** controle de posse independente da existência de formatos físico, e-book e audiolivro.
 
-```csv
-titulo,autor,ano,mes,nota,paginas,status
-Dom Casmurro,Machado de Assis,2026,5,10,256,lido
-Cem Anos de Solidão,Gabriel García Márquez,2026,2,10,448,lido
-Grande Sertão: Veredas,João Guimarães Rosa,,,624,quero_ler
+### 🔎 Cadastro, descoberta e detalhes
+
+- Busca por título, autor ou **ISBN**, com consulta a fontes como **Google Books, Open Library e BrasilAPI**, conforme disponibilidade.
+- **Leitura de código de barras ISBN pela câmera** em dispositivos compatíveis.
+- Cadastro manual, pesquisa externa, edição dos metadados, capa, editora, autores, gênero, páginas, sinopse, notas e observações pessoais.
+- Avisos para possíveis duplicidades, evitando registros repetidos involuntariamente.
+- **Home com descoberta literária:** Em alta entre leitores, Recomendado para você e Porque você gosta de..., com informações obtidas de serviços externos, seleção contextual e cache para acesso posterior. Tendências de leitura **não equivalem a vendas**.
+- Acesso direto aos detalhes de cada obra, seus formatos e ações disponíveis.
+
+### 📖 Leitura de EPUB e PDF
+
+- Associação de **até um arquivo de e-book por obra**, em **EPUB ou PDF**, no armazenamento gerenciado do aplicativo Android.
+- **Leitor EPUB:** capítulos e sumário, ajuste de fonte, entrelinha e aparência, navegação e retomada pela posição **CFI**.
+- **Leitor PDF:** navegação entre páginas, zoom e retomada da posição.
+- Leitura imersiva nos leitores Android: barras escuras translúcidas, toque para mostrar os comandos e ocultação automática; conteúdo ocupa a área útil sem reservar faixas vazias para os controles.
+- Abertura e retomada do arquivo **não alteram automaticamente** o status de leitura.
+
+### 🎧 Audiolivros
+
+- Associação de **até um audiolivro por obra**, independente do e-book.
+- Reprodução local de **MP3, M4A e M4B** no Android com **Media3/ExoPlayer**.
+- Play/pause, saltos de ±15 segundos, ajuste de velocidade, progresso e retomada de posição.
+- Capítulos quando os metadados do arquivo oferecem essa informação; reprodução em segundo plano e controles de mídia do sistema, conforme compatibilidade do aparelho.
+- Temporizador de reprodução e player com capa, título, autor e controles organizados.
+
+### 📊 Acompanhamento, histórico e empréstimos
+
+- Estados **Quero Ler, Lendo e Lido**, com registros de leitura e histórico de releituras; outros estados e controles de posse permanecem disponíveis nas telas correspondentes.
+- Acompanhamento de livros físicos por páginas; para arquivos digitais, posições de EPUB/PDF e tempo de audiolivro.
+- **Continue lendo** na Home e retomada direta dos arquivos vinculados.
+- Registro de livros emprestados, com acompanhamento de itens ativos e histórico de devoluções.
+- Estatísticas e indicadores de leitura disponíveis no aplicativo.
+
+### 💾 Backup, restauração e privacidade dos dados
+
+- **Backup Híbrido v3 no Android:** pasta de backup com `dados.zip` (catálogo, capas e registros) e comprovante de integridade `backup-completo.json`.
+- Inclusão **opcional e independente** dos arquivos de e-books e audiolivros, fora do ZIP de dados, nas respectivas pastas de mídia.
+- Seleção de pasta pelo **Storage Access Framework (SAF)** do Android; restauração em biblioteca isolada, sem substituir automaticamente a biblioteca ativa.
+- Armazenamento local usando **SQLite** no Android; a versão Web/PWA utiliza adaptações próprias de armazenamento e pode ter capacidades diferentes das integrações nativas.
+- **Sem sincronização automática entre dispositivos.** A transferência do acervo requer os mecanismos explícitos disponibilizados no aplicativo.
+- Backups legados v1/v2 não devem ser apresentados como compatíveis com a restauração v3 sem uma etapa de conversão específica.
+
+### 🎨 Personalização
+
+- Temas **Nogueira escura** e **Carvalho claro**, com superfícies e textos adaptados à paleta escolhida.
+- Visual de capas com prateleiras e modos de apresentação adequados à largura da tela.
+- Interface com suporte a vários idiomas, incluindo português, inglês, espanhol, francês, alemão e italiano.
+
+## Android x Web
+
+O site web permite explorar e gerenciar funcionalidades compatíveis com o navegador. **Leitores e reprodução nativos, SAF e integrações Media3/SQLite Android exigem o aplicativo Android** e podem não estar disponíveis na PWA. Recursos que consultam catálogos externos requerem conexão; acervo já armazenado e arquivos locais são orientados ao uso offline.
+
+## Como funciona o backup v3
+
+```text
+MinhaEstante-backup/
+├── dados.zip
+├── backup-completo.json
+└── arquivos/                       # somente se mídias foram incluídas
+    ├── ebooks/
+    └── audiolivros/
 ```
 
-- **Mês**: aceita números (`1` a `12`) ou abreviações (`jan`, `fev`, `mar`, etc.). Deixar em branco para "sem data".
-- **Ano**: ano com 4 dígitos (ex: `2026`).
-- **Status**: `lido` ou `quero_ler`.
+A estrutura efetiva das subpastas varia conforme a seleção das mídias. O ZIP de dados não incorpora automaticamente os arquivos digitais grandes. Guarde a pasta inteira se desejar restaurar também as mídias selecionadas. Consulte os comandos e avisos do aplicativo antes de excluir bibliotecas ou arquivos.
 
----
+## Projeto e tecnologias
 
-## 🛠️ Execução e Desenvolvimento
+- **Interface:** React 19, TypeScript, Vite, Tailwind CSS.
+- **Aplicativo Android:** Capacitor, Kotlin/Java, Gradle.
+- **Persistência:** SQLite no Android; adaptadores Web para as capacidades suportadas.
+- **Leitor EPUB:** epub.js, com retomada por CFI.
+- **Áudio:** AndroidX Media3 / ExoPlayer.
+- **Fontes bibliográficas:** Google Books, Open Library e BrasilAPI, sujeitas a disponibilidade e limites dos provedores.
 
-### Pré-requisitos
-- Node.js 20+ ou 22
-- npm
+## Executar em desenvolvimento
 
-### Como rodar em desenvolvimento
 ```bash
 npm install
 npm run dev
+npm run lint
+npm test
 ```
 
-### Como compilar para produção
-```bash
-npm run build
-```
+Para gerar APK ou AAB de publicação, **siga `AGENTS.md`, a documentação em `docs/` e os scripts de release do repositório**. O build Android requer configuração local de SDK e assinatura; não coloque credenciais nem arquivos keystore no Git.
+
+## Versões e manutenção
+
+- **1.x:** catálogo, estante, pesquisa e organização de leituras.
+- **2.0:** biblioteca digital local, anexos, EPUB/PDF, audiolivros, acompanhamento, múltiplas bibliotecas, Backup Híbrido v3 e Home/Estante aprimoradas.
+- **5.6 (em homologação, não anunciada como publicada):** cancelamento recuperável de associação de arquivos, progresso percentual/localização EPUB e navegação direta em EPUB/PDF.
+
+## Colaboração e suporte
+
+Dúvidas, defeitos e sugestões podem ser registrados em [Issues](https://github.com/daniloqb/MinhaEstante/issues). Antes de relatar um problema, retire dados pessoais, arquivos de livros protegidos por direitos autorais e quaisquer segredos de logs ou capturas.
+
+---
+
+**MinhaEstante — porque cada livro faz parte da sua história.**
