@@ -92,11 +92,10 @@ class EpubReaderPlugin:Plugin() {
         fun denied()=WebResourceResponse("text/plain","UTF-8",403,"Forbidden",mapOf("Cache-Control" to "no-store"),ByteArrayInputStream(ByteArray(0)))
         val poll=object:Runnable {override fun run(){if(!closed.get()){sample(false);main.postDelayed(this,500)}}}
         fun show(){
-            val root=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.rgb(244,237,223))}
-            val header=LinearLayout(activity)
-            header.addView(Button(activity).apply{text="‹";contentDescription=label("back");setOnClickListener{close()}})
-            header.addView(TextView(activity).apply{text=access.title;maxLines=1;textSize=16f;setTextColor(Color.DKGRAY)},LinearLayout.LayoutParams(0,-2,1f));root.addView(header)
-            root.addView(web,LinearLayout.LayoutParams(-1,0,1f));status.visibility=android.view.View.GONE;root.addView(status)
+            val root=android.widget.FrameLayout(activity).apply{setBackgroundColor(Color.rgb(244,237,223))}
+            root.addView(web,android.widget.FrameLayout.LayoutParams(-1,-1))
+            status.visibility=android.view.View.GONE;status.setTextColor(Color.rgb(51,39,30));status.setBackgroundColor(Color.rgb(244,237,223))
+            root.addView(status,android.widget.FrameLayout.LayoutParams(-1,-2,android.view.Gravity.CENTER))
             root.setOnApplyWindowInsetsListener{v,i->v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom);i}
             web.settings.apply{javaScriptEnabled=true;allowFileAccess=false;allowContentAccess=false;domStorageEnabled=false;databaseEnabled=false;blockNetworkLoads=true;javaScriptCanOpenWindowsAutomatically=false;setSupportMultipleWindows(false);mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW}
             web.removeJavascriptInterface("searchBoxJavaBridge_");web.removeJavascriptInterface("accessibility");web.removeJavascriptInterface("accessibilityTraversal")
@@ -113,7 +112,7 @@ class EpubReaderPlugin:Plugin() {
                     if(!path.startsWith(prefix))return denied()
                     val relative=path.removePrefix(prefix)
                     return try{when {
-                        relative=="config.json"->response("application/json",JSONObject().put("bookUrl",base+"book/").put("initialCfi",call.getString("initialCfi")).put("labels",labels).put("appearance",JSONObject().put("font",appearance.getInt("font",110)).put("lineHeight",appearance.getString("lineHeight","1.6")?.toDoubleOrNull()?:1.6).put("theme",appearance.getString("theme","sepia"))).toString().toByteArray())
+                        relative=="config.json"->response("application/json",JSONObject().put("title",access.title).put("bookUrl",base+"book/").put("initialCfi",call.getString("initialCfi")).put("labels",labels).put("appearance",JSONObject().put("font",appearance.getInt("font",110)).put("lineHeight",appearance.getString("lineHeight","1.6")?.toDoubleOrNull()?:1.6).put("theme",appearance.getString("theme","sepia"))).toString().toByteArray())
                         relative.startsWith("app/")-> {
                             val asset=relative.removePrefix("app/");if(!EpubArchivePolicy.path(asset))return denied()
                             val type=when(asset.substringAfterLast('.')){"html"->"text/html";"js"->"text/javascript";"css"->"text/css";else->return denied()}
@@ -132,10 +131,11 @@ class EpubReaderPlugin:Plugin() {
             web.loadUrl(base+"app/index.html");main.postDelayed(poll,500)
         }
         fun sample(paused:Boolean,done:(()->Unit)?=null){
-            web.evaluateJavascript("window.__readerState ? JSON.stringify(window.__readerState) : null") {encoded->
+            web.evaluateJavascript("window.__readerState ? JSON.stringify(Object.assign({}, window.__readerState, {closeRequested: window.__readerCloseRequested === true})) : null") {encoded->
                 try{
                     val text=JSONTokener(encoded).nextValue() as? String
                     val value=text?.let{JSONObject(it)}
+                    if(value?.optBoolean("closeRequested")==true && !closed.get())main.post{close()}
                     value?.optJSONObject("appearance")?.let { prefs->
                         val font=prefs.optInt("font",110);val line=prefs.optDouble("lineHeight",1.6);val theme=prefs.optString("theme","sepia")
                         val key="$font:$line:$theme"

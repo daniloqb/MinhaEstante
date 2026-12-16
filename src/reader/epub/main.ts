@@ -1,12 +1,23 @@
 import ePub,{EpubCFI} from 'epubjs';
 import DOMPurify from 'dompurify';
 import './reader.css';
+import {createReaderOverlay,bindReadingTap} from './overlay';
 
 const element=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const state:{cfi:string;chapter:string;percentage:null;sequence:number;error:string;appearance?:{font:number;lineHeight:number;theme:string}}={cfi:'',chapter:'',percentage:null,sequence:0,error:''};
 (window as any).__readerState=state;
 async function main(){
  const config=await (await fetch('../config.json',{cache:'no-store'})).json(),t=config.labels;
+ element('title').textContent=config.title??'';
+ element('back').setAttribute('aria-label',t.back);
+ element('back').onclick=()=>{(window as any).__readerCloseRequested=true;};
+ const overlay=createReaderOverlay(visible=>{for(const bar of document.querySelectorAll<HTMLElement>('.reader-chrome'))bar.hidden=!visible;});
+ for(const bar of document.querySelectorAll<HTMLElement>('.reader-chrome')){
+  bar.addEventListener('pointerdown',overlay.hold);
+  for(const name of ['pointerup','pointercancel','input','change','keydown','focusin','click'])bar.addEventListener(name,overlay.interact);
+ }
+ bindReadingTap(document,()=>overlay.toggle());
+ window.addEventListener('pagehide',()=>overlay.dispose(),{once:true});
  const base=new URL(config.bookUrl);
  if(base.origin!==location.origin||!base.pathname.endsWith('/book/'))throw Error('UNAVAILABLE');
  const book=ePub(config.bookUrl,{openAs:'directory',replacements:'none'});
@@ -26,7 +37,7 @@ async function main(){
  let initial:string|undefined;
  if(config.initialCfi){try{const parsed=new EpubCFI(config.initialCfi);const section=book.spine.get(config.initialCfi);if(!section)throw Error();await section.load(book.load.bind(book));if(!parsed.toRange(section.document))throw Error();initial=config.initialCfi;}catch{initial=undefined;}}
  let preservedAnchor:string|null=initial||null;const cfi=new EpubCFI();
- rendition.hooks.content.register((contents:any)=>{contents.document.addEventListener('pointerdown',()=>{preservedAnchor=null;},{passive:true});});
+ rendition.hooks.content.register((contents:any)=>{contents.document.addEventListener('pointerdown',()=>{preservedAnchor=null;},{passive:true});bindReadingTap(contents.document,()=>overlay.toggle());});
  const flatten=(items:any[]):any[]=>items.flatMap(item=>[item,...flatten(item.subitems??[])]);
  const toc=flatten(book.navigation.toc);
  const select=element<HTMLSelectElement>('contents');select.setAttribute('aria-label',t.contents);
@@ -64,6 +75,7 @@ async function main(){
  font.onchange=line.onchange=theme.onchange=()=>act(appearance);
  let viewport='';rendition.on('resized',(size:{width:number;height:number})=>{const next=`${size.width}:${size.height}`;if(next===viewport)return;viewport=next;if(state.cfi)act(async()=>{preservedAnchor=state.cfi;await rendition.display(preservedAnchor!);});});
  await appearance();
+ overlay.show();
  try{await rendition.display(initial);}catch{preservedAnchor=null;await rendition.display();}
 }
 main().catch(()=>{state.error='UNAVAILABLE';element('error').textContent='EPUB — unavailable';});

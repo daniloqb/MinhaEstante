@@ -1,3 +1,4 @@
+import {BookActionButton} from './BookActionButton';
 import {useEffect,useRef,useState} from 'react';
 import {Capacitor} from '@capacitor/core';
 import type {Book} from '../types/book';
@@ -21,5 +22,5 @@ export default function EpubReaderAction({book,palette,onClosed,revision=0,autoO
  }
  useEffect(()=>{if(autoOpen&&available&&!automatic.current){automatic.current=true;void open();}},[available,autoOpen]);
  if(!available||!Capacitor.isPluginAvailable('EpubReader'))return null;
- return <div className="flex flex-col gap-2"><button type="button" disabled={busy} onClick={()=>void open()} className="min-h-11 rounded-lg px-4 py-3 font-semibold disabled:opacity-60" style={{backgroundColor:palette.goldPrimary,color:palette.textOnGold}}>{busy?'…':t.openEpub}</button>{error&&<p role="alert">{error}</p>}</div>;
+ return <div className="flex flex-col gap-2"><BookActionButton palette={palette} disabled={busy} onClick={()=>void open()}>{busy?'…':t.openEpub}</BookActionButton>{error&&<p role="alert">{error}</p>}</div>;
 }

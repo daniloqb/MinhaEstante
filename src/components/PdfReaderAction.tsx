@@ -1,3 +1,4 @@
+import {BookActionButton} from './BookActionButton';
 import {useEffect,useRef,useState} from 'react';
 import {BookOpen} from 'lucide-react';
 import type {Book} from '../types/book';
@@ -36,8 +37,7 @@ export default function PdfReaderAction({book,palette,onClosed,revision,autoOpen
   useEffect(()=>{if(autoOpen&&available&&!automatic.current){automatic.current=true;void open();}},[available,autoOpen]);
   if(!available)return null;
   return <div className="font-sans flex flex-col gap-2">
-    <button type="button" disabled={busy} onClick={()=>void open()} className="min-h-11 rounded-lg px-4 py-3 font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
-      style={{backgroundColor:palette.goldPrimary,color:palette.textOnGold}}><BookOpen size={20}/>{busy?t.loading:t.open}</button>
+    <BookActionButton palette={palette} disabled={busy} onClick={()=>void open()}><BookOpen size={20}/>{busy?t.loading:t.open}</BookActionButton>
     {error&&<p role="alert" style={{color:palette.textOnPaper}}>{error}</p>}
   </div>;
 }

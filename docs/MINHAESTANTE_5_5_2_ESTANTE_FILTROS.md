@@ -2,9 +2,11 @@
 
 Implementação e verificação local em **16/12/2026**, branch
 `feature/posse-independente`, base observada na conferência final `f46ac08`.
-**Preparada para homologação; sem APK ou validação física desta fase.** A
-homologação 5.5.1 instalada anteriormente não contém estas mudanças. Trabalho
-anterior preservado; nenhum commit/push executado pelo agente.
+**Concluída com aceitação funcional do usuário em 16/12/2026**, após geração,
+auditoria e instalação autorizadas na homologação. O usuário confirmou:
+“tudo funcionou corretamente”. A instalação e a observação limitada pelo agente
+estão registradas no adendo final, separadas desse aceite. Trabalho anterior
+preservado; nenhum commit/push executado pelo agente.
 
 ## Diagnóstico e implementação
 
@@ -108,16 +110,16 @@ ou no modelo bibliográfico e não alteram tabelas/migrações SQLite.
 | A — Sequência? | Barra compartilhada na ordem solicitada em Estante/Emprestados; Lendo conserva o gate Android existente. |
 | B — Contador Lendo? | Mesmo componente/estilos dos outros, sem parênteses, mantendo a consulta ao acompanhamento explícito. |
 | C — Nenhum? | Disponível nos seletores existentes, com rótulos nas seis línguas. |
-| D — Grade responsiva? | Implementada no modo Capas/Nenhum. Chrome sintético conferiu duas colunas a 390 px e sete a 1024 px, sem overflow; Android pendente. |
+| D — Grade responsiva? | Implementada no modo Capas/Nenhum. Chrome sintético conferiu duas colunas a 390 px e sete a 1024 px, sem overflow; a observação Android encontrou capas em duas colunas. Aceitação funcional informada pelo usuário. |
 | E — Agrupamentos anteriores? | Corpos dos algoritmos preservados; ano, primeiro autor/gênero, rótulos de ausência e prateleiras horizontais mantidos. |
 | F — Independência? | Agrupamento, ordem, modo e filtros avançados separados por aba; Emprestados conserva separadamente busca e Ativos/Histórico. Lendo não recebe filtros fictícios. |
 | G — Padrões? | Meus Livros/Quero Ler Nenhum + Título; Lido Ano + Data de leitura. Escolhas próprias/legadas elegíveis prevalecem conforme a transição acima. |
-| H — Persistência? | Gravação local versionada, carga após bootstrap; testes de recarga de módulos e da aplicação desktop passaram. Encerramento/reabertura do processo Android ainda não exercitados. |
+| H — Persistência? | Gravação local versionada, carga após bootstrap; testes de recarga de módulos e da aplicação desktop passaram. O agente não executou um cenário físico de alteração de filtros e reinício. O aceite do usuário não discrimina esse cenário. |
 | I — Biblioteca ativa? | Chaves por catálogo e aba, resolução antes da carga, aliases consistentes. Testado com destinos sintéticos e catálogo do processo simulado; sem nova troca física. |
 | J — Lendo/Emprestado? | Critérios e ações preservados. Lendo muda apenas o botão de navegação; Emprestados passa a lembrar seus controles existentes. Sem ensaios de leitura/reprodução/devolução. |
 | K — Testes? | 14 dirigidos, TypeScript, builds público/homologação/shell, tarefas Kotlin/Java, Chrome isolado e diff-check; detalhes abaixo. |
-| L — Android físico? | Nenhuma prova específica 5.5.2. Sem gerar/instalar APK; a 5.5.1 instalada continua sendo a versão anterior. |
-| M — Limitações? | Validação física A–E pendente; armazenamento indisponível não persiste; preferências são locais e não são transportadas pelo backup. Grade sem virtualização/campanha com acervos enormes. |
+| L — Android físico? | APK 5.5.2 gerado/auditado e instalado com Success, hash relido idêntico e abertura COLD. Observação somente de leitura da Estante pelo agente; aceite funcional posterior pelo usuário. |
+| M — Limitações? | Armazenamento indisponível não persiste; preferências são locais e não são transportadas pelo backup. Grade sem virtualização/campanha com acervos enormes. Os cenários A–E não foram executados integralmente pelo agente; fase encerrada com o aceite do usuário. |
 
 O briefing atual informa que o gerenciamento de bibliotecas já está homologado.
 Essa aceitação foi respeitada; não se reabriu sua campanha nem se atribuem a esta
@@ -152,17 +154,17 @@ execução testes físicos de criação/exclusão.
   `ReadingArea` difere somente pela importação e retorno do botão de navegação.
   `git diff --check` aprovado.
 
-Não repetidas campanhas de Home dinâmica, backup, leitores, áudio ou exclusão de
-bibliotecas. Sem SQL/DDL, sync, APK/AAB, instalação, mudança de versão/assinatura,
+Essas verificações pertencem à preparação, ainda sem APK/instalação naquele
+momento. O empacotamento e a atualização autorizados ocorreram depois, conforme
+o adendo. Não repetidas campanhas de Home dinâmica, backup, leitores, áudio ou
+exclusão de bibliotecas. Sem SQL/DDL, cap sync, AAB, mudança de versão/assinatura,
 alteração do pacote principal, dados pessoais usados como fixture, limpeza,
 commit ou push. Avisos existentes de bundle grande/depreciações Gradle continuam
 sem impedir os builds.
 
-Após autorização específica, conferir na homologação os cenários A–E do briefing
-com os dados existentes: sequência/contadores, grade/ficha/retorno, filtros por
-aba, reabertura COLD e controles preservados de Lendo/Emprestado. Não alterar
-cadastros, datas ou histórico para demonstrar filtros. A aprovação da compilação
-e do navegador não substitui esse ensaio.
+Os cenários físicos A–E do briefing não foram executados integralmente pelo
+agente. A confirmação posterior do usuário encerra funcionalmente esta fase,
+sem atribuir ao seu relato testes individuais que ele não descreveu.
 
 ## Arquivos e evidências
 
@@ -178,3 +180,46 @@ Evidências sintéticas fora do repositório:
 `...-public.log`, `...-preservation.json`, `...-bundles.json` e `/tmp/minhaestante-552-browser/`
 (`result.json`, `grid-390.png`, `grid-1024.png`, scripts/logs). Nenhuma dessas
 fixtures/capturas foi adicionada ao repositório.
+
+## Geração, instalação autorizada e aceitação — 16/12/2026
+
+Após o pedido explícito **“instale o apk”**, o preparador existente foi executado
+com `--apk`: **BUILD SUCCESSFUL**, incluindo TypeScript, aplicação, shell EPUB e
+empacotamento Android. Assets separados em
+`/tmp/minhaestante-homologation.FkTcyy`, sem cap sync. Os testes dirigidos
+anteriores não foram repetidos, pois não houve nova alteração funcional.
+
+APK `com.booknookapp.homolog`, **32 / 2.0-32**, **16.805.005 bytes**, SHA-256
+`f879716fa265de0d91e023794287f780ddfff00e860c373080741fb11d6dffb1`.
+Versão e certificado iguais aos da homologação instalada antes da atualização.
+A auditoria aprovou assinatura, identidade, CRC, gates e depuração nativa/WebView
+desativada. Os **54 arquivos Web e quatro do shell** são idênticos aos assets
+verificados na preparação. Licenças presentes; sem servidor externo, permissão
+ampla de armazenamento ou bancos/backups/mídias nos assets.
+
+`adb install --no-streaming -r`: **Success**. O APK relido após atualizar tem o
+mesmo tamanho e SHA-256 do auditado. MainActivity com **Status: ok / COLD** e
+processo ativo. Versão, certificado, instalação original e diretório de dados da
+homologação preservados. APK e metadados comparados de `com.booknookapp` ficaram
+inalterados; o pacote principal não foi atualizado.
+
+A observação somente de leitura por acessibilidade encontrou a sequência de
+cinco abas na árvore da Estante, com Emprestado fora da área visível da barra,
+contador Lendo sem parênteses e capas dispostas em duas colunas. O agente não
+alternou filtros, abriu fichas/leitores nem executou um cenário de persistência
+de preferências com reinício. Não foram guardados títulos ou conteúdo dos livros
+nessa evidência, nem consultado/extraído banco privado.
+
+Depois da instalação, o usuário informou **“tudo funcionou corretamente”**.
+Essa confirmação registra a **aceitação funcional e o encerramento da 5.5.2**.
+O relato não detalha os cenários individuais A–E; não se atribui ao agente sua
+execução. Nenhuma nova fase foi iniciada. Neste registro final foram alterados
+somente relatório, contexto e arquitetura; sem repetição de testes funcionais.
+
+Evidências locais: `/tmp/minhaestante-552-apk-build.log`,
+`/tmp/minhaestante-552-apk/` (APK auditado, SHA-256 e `audit.json`) e
+`/tmp/minhaestante-552-install/` (`before.json`, `after.json`, `outcome.json`,
+`install.log`, `launch.log`, APKs relidos e `ui-observed.json` sem conteúdo dos
+livros). Sem uninstall, limpeza de dados, edição de cadastros, importação,
+restauração, troca/exclusão de biblioteca, AAB, alteração de versão/assinatura,
+commit ou push pelo agente.

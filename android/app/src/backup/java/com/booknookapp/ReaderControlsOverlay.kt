@@ -1,0 +1,37 @@
+package com.booknookapp
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.widget.LinearLayout
+
+/** Overlay bars keep the reading viewport fixed while their visibility changes. */
+internal class ReaderControlsOverlay(private val activity: Activity, handler: Handler) {
+    private val bars = mutableListOf<View>()
+    val timer = ReaderOverlayTimer(
+        { task, delay -> handler.postDelayed(task, delay); Unit },
+        { handler.removeCallbacks(it) },
+        { visible -> bars.forEach { it.visibility = if (visible) View.VISIBLE else View.INVISIBLE } }
+    )
+    fun bar() = object : LinearLayout(activity) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) timer.hold()
+            val handled = super.dispatchTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) timer.interact()
+            return handled
+        }
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean { timer.interact(); return super.dispatchKeyEvent(event) }
+    }.apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        background = GradientDrawable().apply { setColor(Color.argb(224, 43, 33, 26)); cornerRadius = dp(12).toFloat() }
+        elevation = dp(6).toFloat()
+        bars.add(this)
+    }
+    fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+}

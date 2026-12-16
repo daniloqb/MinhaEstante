@@ -1,6 +1,5 @@
 import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
 import {LibraryReadingHistoryGate} from '../components/LibraryReadingHistoryGate';
-import {PdfReaderGate} from '../components/PdfReaderGate';
 import React, { useState, useEffect } from 'react';
 import { Book, ReadingStatus, BookFormat, getBookFormats, updateBookFormats, isBookOwned, formatFormatNames } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
@@ -343,77 +342,6 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
           />
         </div>
 
-        {/* 2 Novos Cards Inteligentes: Resumo IA & Onde Comprar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Ação 1: Resumo com Inteligência Artificial */}
-          <button
-            type="button"
-            onClick={() => setIsAiSummaryOpen(true)}
-            className="p-4 rounded-2xl border text-left flex items-start gap-3.5 shadow-lg cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
-            style={{
-              backgroundColor: palette.paperSurface,
-              borderColor: palette.goldPrimary,
-            }}
-          >
-            <div
-              className="p-2.5 rounded-xl shrink-0"
-              style={{
-                backgroundColor: `${palette.goldPrimary}25`,
-                color: palette.goldPrimary,
-              }}
-            >
-              <Sparkles size={22} />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
-                  Resumo da Obra (IA)
-                </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700">
-                  Online
-                </span>
-              </div>
-              <p className="text-xs leading-relaxed mt-1" style={{ color: palette.textSecondaryOnPaper }}>
-                Relembre o enredo, personagens e pontos centrais sem spoilers.
-              </p>
-            </div>
-          </button>
-
-          {/* Ação 2: Pesquisar Onde Comprar na Internet */}
-          <button
-            type="button"
-            onClick={() => setIsShoppingOpen(true)}
-            className="p-4 rounded-2xl border text-left flex items-start gap-3.5 shadow-lg cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
-            style={{
-              backgroundColor: palette.paperSurface,
-              borderColor: palette.woodBorder,
-            }}
-          >
-            <div
-              className="p-2.5 rounded-xl shrink-0"
-              style={{
-                backgroundColor: `${palette.woodBorder}20`,
-                color: palette.woodBorder,
-              }}
-            >
-              <ShoppingBag size={22} />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
-                  Onde Comprar
-                </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-700">
-                  Lojas
-                </span>
-              </div>
-              <p className="text-xs leading-relaxed mt-1" style={{ color: palette.textSecondaryOnPaper }}>
-                Buscar preços na Amazon, Estante Virtual, Google Shopping e mais.
-              </p>
-            </div>
-          </button>
-        </div>
-
         {/* Informações Bibliográficas em Cartão de Papel Envelhecido */}
         <PaperCard palette={palette} elevated className="flex flex-col gap-4">
           {/* Banner de Obra Pesquisada (Ainda não salva na estante) */}
@@ -697,7 +625,79 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
           )}
         </PaperCard>
 
-        <PdfReaderGate key={`pdf:${book.id}:${book.uuid}`} book={book} palette={palette} revision={readingRevision} onClosed={()=>setReadingRevision(n=>n+1)} />
+        <ReadingFeatureGate key={`actions:${book.id}:${book.uuid}`} mode="actions" book={book} palette={palette} revision={readingRevision} onChanged={()=>setReadingRevision(n=>n+1)} />
+
+        {/* 2 Novos Cards Inteligentes: Resumo IA & Onde Comprar */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Ação 1: Resumo com Inteligência Artificial */}
+          <button
+            type="button"
+            onClick={() => setIsAiSummaryOpen(true)}
+            className="p-4 rounded-2xl border text-left flex items-start gap-3.5 shadow-lg cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
+            style={{
+              backgroundColor: palette.paperSurface,
+              borderColor: palette.goldPrimary,
+            }}
+          >
+            <div
+              className="p-2.5 rounded-xl shrink-0"
+              style={{
+                backgroundColor: `${palette.goldPrimary}25`,
+                color: palette.goldPrimary,
+              }}
+            >
+              <Sparkles size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
+                  Resumo da Obra (IA)
+                </span>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700">
+                  Online
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed mt-1" style={{ color: palette.textSecondaryOnPaper }}>
+                Relembre o enredo, personagens e pontos centrais sem spoilers.
+              </p>
+            </div>
+          </button>
+
+          {/* Ação 2: Pesquisar Onde Comprar na Internet */}
+          <button
+            type="button"
+            onClick={() => setIsShoppingOpen(true)}
+            className="p-4 rounded-2xl border text-left flex items-start gap-3.5 shadow-lg cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
+            style={{
+              backgroundColor: palette.paperSurface,
+              borderColor: palette.woodBorder,
+            }}
+          >
+            <div
+              className="p-2.5 rounded-xl shrink-0"
+              style={{
+                backgroundColor: `${palette.woodBorder}20`,
+                color: palette.woodBorder,
+              }}
+            >
+              <ShoppingBag size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
+                  Onde Comprar
+                </span>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-700">
+                  Lojas
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed mt-1" style={{ color: palette.textSecondaryOnPaper }}>
+                Buscar preços na Amazon, Estante Virtual, Google Shopping e mais.
+              </p>
+            </div>
+          </button>
+        </div>
+
         <ReadingFeatureGate mode="detail" book={book} palette={palette} revision={readingRevision} onChanged={()=>setReadingRevision(n=>n+1)} />
         <LibraryReadingHistoryGate key={`history:${book.id}:${readingRevision}`} bookId={book.id} palette={palette} />
         <DigitalAttachmentsGate key={`${book.id}:${book.uuid}`} book={book} palette={palette} onChanged={()=>setReadingRevision(n=>n+1)} />

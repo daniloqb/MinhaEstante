@@ -10,7 +10,11 @@
 > o mesmo componente; demais agrupamentos/Lista preservados. Busca e seleção
 > Ativos/Histórico de Emprestados também persistem por catálogo. Sem SQL/DDL ou
 > alteração dos serviços de leitura, mídia, backup ou Home dinâmica. Testes/builds
-> locais aprovados; sem APK/ensaio Android da 5.5.2.
+> locais aprovados; APK 32 / 2.0-32 gerado/auditado e instalado na homologação sob
+> solicitação explícita, com hash relido idêntico e abertura COLD. Observação de
+> leitura da Estante pelo agente, sem alteração de filtros ou campanha física
+> A–E integral. Fase encerrada com o retorno do usuário em 16/12/2026:
+> “tudo funcionou corretamente”. Principal, versão e certificado preservados.
 > [Escopo, transição e evidências](MINHAESTANTE_5_5_2_ESTANTE_FILTROS.md).
 
 > Fase 5.5.1 (16/12/2026): `DailyDiscoveryFeed` coordena os três serviços de

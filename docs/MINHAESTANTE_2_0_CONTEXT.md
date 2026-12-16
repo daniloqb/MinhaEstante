@@ -2,7 +2,8 @@
 
 ## Fase 5.5.2 — Estante e filtros por aba — 16/12/2026
 
-**Implementada e preparada localmente, sem APK/instalação ou prova física nova.**
+**Concluída e aceita pelo usuário em 16/12/2026**, após atualização autorizada da
+homologação; retorno: “tudo funcionou corretamente”.
 `ShelfTabs`/`ShelfTabButton` reutilizam a barra e os contadores existentes na ordem
 Meus Livros → Lendo → Lido → Quero Ler → Emprestado. Lendo conserva gate/serviço;
 só o botão muda para o contador comum, sem parênteses. Critérios das abas intactos.
@@ -20,8 +21,16 @@ Ativos/Histórico. Atalhos da Home conservam os filtros próprios da aba.
 14 testes dirigidos, TypeScript, builds público/homologação/shell e tarefas
 Kotlin/Java aprovados. Chrome sintético conferiu grade em 390/1024 px,
 independência, recarga, busca/atalho e retorno da ficha em 500 px. Não é Android.
-Sem SQL/DDL, mudança de leitor/player/backup/Home dinâmica, sync, APK, versão,
-instalação, commit ou push. A homologação 5.5.1 abaixo ainda é a anterior.
+Após “instale o apk”, geração/auditoria e atualização da homologação
+**32 / 2.0-32**, **16.805.005 bytes**, SHA-256
+`f879716fa265de0d91e023794287f780ddfff00e860c373080741fb11d6dffb1`.
+Success, APK relido idêntico, abertura COLD, versão/certificado/instalação original
+preservados; principal com APK/metadados inalterados. Observação somente de leitura
+confirmou a sequência de abas na árvore de acessibilidade, contador Lendo sem
+parênteses e capas em duas colunas. O agente não alterou preferências nem executou
+integralmente os cenários físicos A–E; o aceite do usuário não discrimina esses
+cenários. Sem SQL/DDL, mudança de leitor/player/backup/Home dinâmica, cap sync,
+AAB, versão/assinatura nova, limpeza, commit ou push. Nenhuma nova fase iniciada.
 O briefing atual informa o gerenciamento de bibliotecas como homologado;
 não reabrir sua campanha com base em pendências históricas de documentos antigos.
 Detalhes e respostas A–M em [5.5.2 — Estante e filtros](MINHAESTANTE_5_5_2_ESTANTE_FILTROS.md).

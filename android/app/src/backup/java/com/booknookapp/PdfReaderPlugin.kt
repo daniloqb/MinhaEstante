@@ -78,13 +78,19 @@ class PdfReaderPlugin : Plugin() {
         var scaleDetector:ScaleGestureDetector?=null
         val scroll=object:ScrollView(activity) {
             override fun dispatchTouchEvent(event:MotionEvent):Boolean {
+                tapDetector.onTouchEvent(event)
                 scaleDetector?.onTouchEvent(event)
                 if(event.pointerCount>1){parent?.requestDisallowInterceptTouchEvent(true);return true}
                 return super.dispatchTouchEvent(event)
             }
         }
         val horizontal=HorizontalScrollView(activity)
-        val root=LinearLayout(activity).apply {orientation=LinearLayout.VERTICAL}
+        val root=FrameLayout(activity)
+        val overlays=ReaderControlsOverlay(activity,main)
+        val tapDetector=GestureDetector(activity,object:GestureDetector.SimpleOnGestureListener(){
+            override fun onDown(event:MotionEvent)=true
+            override fun onSingleTapUp(event:MotionEvent):Boolean {overlays.timer.toggle();return true}
+        })
         val indicator=TextView(activity)
         val status=TextView(activity)
         val closed=AtomicBoolean()
@@ -101,26 +107,30 @@ class PdfReaderPlugin : Plugin() {
         val canvasView=Pages()
         fun button(text:String,action:()->Unit)=Button(activity).apply {
             this.text=text;isAllCaps=false;minWidth=dp(44);minimumWidth=dp(44);minimumHeight=dp(44)
-            setTextColor(color("textOnPaper","#33271e"));setOnClickListener {action()}
+            setTextColor(Color.WHITE)
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.argb(35,255,255,255));cornerRadius=dp(8).toFloat()}
+            setOnClickListener {action();overlays.timer.interact()}
         }
         fun show() {
             root.setBackgroundColor(color("paperSurface","#f4eddf"))
-            val header=LinearLayout(activity).apply {gravity=Gravity.CENTER_VERTICAL}
+            val header=overlays.bar()
             header.addView(button("‹"){close()}.apply {contentDescription=label("back")})
             header.addView(TextView(activity).apply {text=title;textSize=14f;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
-                setTextColor(color("textOnPaper","#33271e"))},LinearLayout.LayoutParams(0,dp(48),1f))
-            root.addView(header)
+                setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,dp(48),1f))
             horizontal.addView(canvasView);scroll.addView(horizontal)
-            root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-            val controls=LinearLayout(activity).apply {gravity=Gravity.CENTER_VERTICAL}
+            // Fixed gutters keep text reachable under the overlays without repaginating on hide.
+            scroll.setPadding(0,dp(64),0,dp(64));scroll.clipToPadding=true
+            root.addView(scroll,FrameLayout.LayoutParams(-1,-1))
+            root.addView(header,FrameLayout.LayoutParams(-1,dp(56),Gravity.TOP).apply{setMargins(dp(8),dp(4),dp(8),0)})
+            val controls=overlays.bar()
             controls.addView(button("‹"){go(page-1)}.apply {contentDescription=label("previous")})
             controls.addView(indicator,LinearLayout.LayoutParams(0,-2,1f));indicator.gravity=Gravity.CENTER
-            indicator.setTextColor(color("textOnPaper","#33271e"))
+            indicator.setTextColor(Color.WHITE)
             controls.addView(button("›"){go(page+1)}.apply {contentDescription=label("next")})
             controls.addView(button("−"){scale(zoom/1.3f)}.apply {contentDescription=label("zoomOut")})
             controls.addView(button("+"){scale(zoom*1.3f)}.apply {contentDescription=label("zoomIn")})
-            root.addView(controls)
-            status.setTextColor(color("textOnPaper","#33271e"));status.textSize=12f;status.visibility=View.GONE;root.addView(status)
+            root.addView(controls,FrameLayout.LayoutParams(-1,dp(56),Gravity.BOTTOM).apply{setMargins(dp(8),0,dp(8),dp(4))})
+            status.setTextColor(color("textOnPaper","#33271e"));status.textSize=12f;status.visibility=View.GONE;status.setBackgroundColor(color("paperSurface","#f4eddf"));root.addView(status,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
             root.setOnApplyWindowInsetsListener {v,insets->v.setPadding(insets.systemWindowInsetLeft,insets.systemWindowInsetTop,insets.systemWindowInsetRight,insets.systemWindowInsetBottom);insets}
             scroll.setOnScrollChangeListener {_,_,_,_,_->if(initialized && !closed.get()) {
                 val current=canvasView.pageAt(scroll.scrollY+min(dp(60),scroll.height/4))
@@ -130,7 +140,7 @@ class PdfReaderPlugin : Plugin() {
             scaleDetector=ScaleGestureDetector(activity,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){override fun onScale(d:ScaleGestureDetector):Boolean{scale(zoom*d.scaleFactor);return true}})
             dialog.setContentView(root);dialog.setOnCancelListener {close()};dialog.setOnDismissListener {close()}
             dialog.show();dialog.window?.setLayout(-1,-1);dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-            root.requestApplyInsets()
+            root.requestApplyInsets();overlays.timer.show()
             scroll.post {if(!closed.get()) {fitted=max(1,scroll.width);canvasView.layoutPages();initialized=true;go(page)}}
             scroll.addOnLayoutChangeListener {_,l,_,r,_,ol,_,orr,_->if(initialized && r-l!=orr-ol && r-l>0){fitted=r-l;canvasView.layoutPages();go(page)}}
         }
@@ -141,6 +151,7 @@ class PdfReaderPlugin : Plugin() {
         fun emit(kind:String){if(!closed.get())notifyListeners("readerEvent",JSObject().put("readerId",id).put("kind",kind).put("page",page).put("total",sizes.size))}
         fun close() {
             if(!closed.compareAndSet(false,true))return
+            overlays.timer.dispose()
             val lastPage=page
             dialog.dismiss();reader=null
             // FIFO: no PdfRenderer call or bitmap publication survives descriptor release.
