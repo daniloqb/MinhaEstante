@@ -119,8 +119,8 @@ export class AttachmentsPresentation {
         for (const op of journal.value) {
           if (terminal(op.state)) continue;
           if ((op.linkContext?.bookUuid ?? op.ownerBookUuid) === this.book.uuid && (op.linkContext?.bookId ?? op.ownerBookId) === this.book.id) {
-            if (op.linkContext || op.state !== 'FILE_READY') { pending.add(op.type); recoverable.add(op.type); }
-          } else if (op.operationId === this.operationId && op.state !== 'FILE_READY') pending.add(op.type);
+            pending.add(op.type); recoverable.add(op.type);
+          } else if (op.operationId === this.operationId) { pending.add(op.type); recoverable.add(op.type); }
         }
       } else { pending.add('ebook'); pending.add('audiobook'); }
       const items: AttachmentItem[] = await Promise.all(rows.map(async attachment => {
@@ -203,10 +203,12 @@ export class AttachmentsPresentation {
       this.abort = new AbortController();
       this.operationId = `ui-${crypto.randomUUID()}`; this.operationType = type;
       this.update({ busy: { type, stage: 'validating', filename: selected.filename }, canCancel: caps.available.cancelOperations });
+      const signal = this.abort.signal;
       const imported = unwrap(await library.service.importFile({ operationId: this.operationId, selected, type, format, targetBook: {id: book.id, uuid: book.uuid!} }, {
         ...(caps.available.cancelOperations ? { signal: this.abort.signal } : {}),
         ...(caps.available.importProgress ? { onProgress: this.report } : {}),
       }));
+      if (signal.aborted) throw new DigitalStorageException('OPERATION_CANCELLED');
       if (this.progressTimer) clearTimeout(this.progressTimer);
       this.progressTimer = undefined;
       this.update({ busy: { type, stage: 'confirming', filename: selected.filename }, canCancel: false });
@@ -226,8 +228,13 @@ export class AttachmentsPresentation {
       if (!persisted || persisted.id !== linked.id || persisted.storageReference !== linked.storageReference) throw new DigitalStorageException('RECOVERY_REQUIRED');
       this.verified.add(this.fileKey(persisted));
       this.update({ feedback: { kind: 'success' } });
-    } catch (error) { this.fail(error); }
-    finally { if (!awaitingConfirmation) { await this.refresh(); this.finish(); } }
+    } catch (error) { this.fail(this.abort?.signal.aborted ? new DigitalStorageException('OPERATION_CANCELLED') : error); }
+    finally { if (this.abort?.signal.aborted && this.operationId) {
+      try { const op = unwrap(await this.library!.provider.listOperations()).find(op => op.operationId === this.operationId);
+        if (op && !terminal(op.state)) unwrap(await this.library!.coordinator.cancel(this.operationId, this.book.id, this.book.uuid!, type));
+      } catch (error) { this.fail(error); }
+    }
+    if (!awaitingConfirmation) { await this.refresh(); this.finish(); } }
   }
   requestDetach = async (type: AttachmentType) => {
     const previous = this.state.items.find(row => row.attachment.type === type)?.attachment;
@@ -239,11 +246,16 @@ export class AttachmentsPresentation {
       this.update({ busy: { type, stage: 'reviewing' }, confirmation: { kind: 'detach', previous, hasPosition } });
     } catch (error) { this.fail(error); await this.refresh(); this.finish(); }
   };
-  cancelConfirmation = () => {
+  cancelConfirmation = async () => {
     if (!this.state.confirmation || this.state.busy?.stage !== 'reviewing') return;
-    // FILE_READY without a link intent stays in the provider journal, never auto-associated.
-    this.operationId = undefined;
-    this.update({ feedback: { kind: 'cancelled' } }); this.finish(); void this.refresh();
+    const confirmation = this.state.confirmation;
+    this.update({ busy: { type: confirmation.previous.type, stage: 'recovering' }, confirmation: undefined, canCancel: false });
+    try {
+      if (confirmation.kind === 'replace') unwrap(await this.library!.coordinator.cancel(confirmation.imported.operationId, this.book.id, this.book.uuid!, confirmation.previous.type));
+      this.operationId = undefined;
+      this.update({ feedback: { kind: 'cancelled' } });
+    } catch (error) { this.fail(error); }
+    finally { await this.refresh(); this.finish(); }
   };
   confirm = async () => {
     const confirmation = this.state.confirmation;
@@ -296,6 +308,17 @@ export class AttachmentsPresentation {
       if (normalizeStorageError(error).code === 'INTEGRITY_MISMATCH') this.failedIntegrity.add(this.fileKey(previous));
       this.fail(error);
     } finally { await this.refresh(); this.finish(); }
+  };
+  cancelPending = async (type: AttachmentType) => {
+    if (!this.library || !this.state.persisted || !this.state.recoverable?.includes(type) || !this.start({ type, stage: 'recovering' })) return;
+    try {
+      const operations = unwrap(await this.library.provider.listOperations()).filter(op => !terminal(op.state) && op.type === type
+        && (op.linkContext?.bookId ?? op.ownerBookId) === this.book.id && (op.linkContext?.bookUuid ?? op.ownerBookUuid) === this.book.uuid);
+      for (const op of operations) unwrap(await this.library.coordinator.cancel(op.operationId, this.book.id, this.book.uuid!, type));
+      this.operationId = undefined;
+      this.update({ feedback: { kind: 'cancelled' } });
+    } catch (error) { this.fail(error); }
+    finally { await this.refresh(); this.finish(); }
   };
   recover = async (type: AttachmentType) => {
     if (!this.library || !this.state.persisted || !this.state.recoverable?.includes(type) || !this.start({ type, stage: 'recovering' })) return;

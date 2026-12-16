@@ -45,12 +45,34 @@ describe('OPFS provider + existing coordinator (simulated I/O, real row contract
   });
   async function imported(id: string, text = 'synthetic'.repeat(20)) {
     const selected = library.provider.registerSource(pdf(text), 'synthetic.pdf', 'application/pdf');
-    return library.service.importFile({ operationId: id, selected, type: 'ebook', format: 'pdf' });
+    const book=(await new BookRepository(db).getById(bookId))!;
+    return library.service.importFile({ operationId: id, selected, type: 'ebook', format: 'pdf', targetBook:{id:bookId,uuid:book.uuid!} });
   }
   async function attach(stored: StoredDigitalFile, old?: string, decision?: 'invalidate-current') {
     return library.coordinator.applyChange({ bookId, type: 'ebook', imported: stored, intent: old ? 'replace' : 'attach',
       expectedAttachmentId: old, positionDecision: decision });
   }
+  it('cancels a failed owned import across recreation without replaying it',async()=>{
+    const book=(await new BookRepository(db).getById(bookId))!;
+    const selected=library.provider.registerSource(new Blob(['invalid']),'invalid.pdf');
+    expect((await library.service.importFile({operationId:'cancel-invalid',selected,type:'ebook',format:'pdf',targetBook:{id:bookId,uuid:book.uuid!}})).status).toBe('error');
+    library=recreate();expect(value(await library.provider.getOperation('cancel-invalid')).ownerBookUuid).toBe(book.uuid);
+    value(await library.coordinator.cancel('cancel-invalid',bookId,book.uuid!,'ebook'));
+    value(await library.coordinator.cancel('cancel-invalid',bookId,book.uuid!,'ebook'));
+    expect(value(await library.provider.getOperation('cancel-invalid')).state).toBe('DISCARDED');
+    expect((await library.provider.recoverImport('cancel-invalid')).status).toBe('cancelled');
+    expect((await imported('valid-after-cancel')).status).toBe('success');
+  });
+  it('retains shared confirmed OPFS bytes when cancelling a deduplicated replacement',async()=>{
+    const original=value(await imported('original')),row=value(await attach(original));
+    const duplicate=value(await imported('duplicate'));
+    expect(duplicate.file).toEqual(original.file);
+    const book=(await new BookRepository(db).getById(bookId))!;
+    value(await library.coordinator.cancel('duplicate',bookId,book.uuid!,'ebook'));
+    value(await library.service.verifyIntegrity(original.file,original.integrity));
+    expect(await new BookAttachmentRepository(db).getById(row.id)).toEqual(row);
+    expect((await attach(duplicate,row.id)).status).toBe('cancelled');
+  });
   it('persists import, commits domain, reads and verifies after recreation', async () => {
     const stored = value(await imported('one')); const row = value(await attach(stored));
     library = recreate();

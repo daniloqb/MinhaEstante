@@ -207,5 +207,5 @@ export default function DigitalAttachmentsSection({ book, palette, onChanged }: 
     onAdd={type => { void presentation.add(type); }} onConfigure={() => { void presentation.configure(); }}
     onCancel={presentation.cancel} onRefresh={() => { void presentation.refresh(); }} onReplace={type => { void presentation.replace(type); }}
     onDetach={type => { void presentation.requestDetach(type); }} onVerify={type => { void presentation.verify(type); }}
-    onRecover={type => { void presentation.recover(type); }} onConfirm={() => { void presentation.confirm(); }} onDismiss={presentation.cancelConfirmation} />;
+    onRecover={type => { void presentation.cancelPending(type); }} onConfirm={() => { void presentation.confirm(); }} onDismiss={presentation.cancelConfirmation} />;
 }

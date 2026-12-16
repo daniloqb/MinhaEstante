@@ -28,7 +28,7 @@ class LibraryActivationPlugin : Plugin() {
                     val owner=CurrentLibraryCatalog(context,active,storage)
                     demand(!SyntheticTargetLeases.holders.containsKey(active),"OPERATION_CONFLICT")
                     call.data.optJSONObject("targetBook")?.let { owner.book(it.getLong("id"),it.getString("uuid")) }
-                    CatalogStorageContext(active,owner.tree,owner.engine(),owner::book,owner::validateLink)
+                    CatalogStorageContext(active,owner.tree,owner.engine(),owner::book,owner::validateLink,owner::validateCancellation)
                 }
             }
         }

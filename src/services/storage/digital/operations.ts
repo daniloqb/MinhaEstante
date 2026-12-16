@@ -34,6 +34,8 @@ export interface StorageOperationSnapshot {
   readonly ownerBookUuid?: string;
 }
 export interface IDigitalStorageJournal {
+  /** Ends only this attempt after its writer has stopped; never replays a link. */
+  cancelImportOperation?(operationId: string, options?: {retainFile?: boolean}): Promise<StorageResult<void>>;
   listOperations(): Promise<StorageResult<readonly StorageOperationSnapshot[]>>;
   getOperation(operationId: string): Promise<StorageResult<StorageOperationSnapshot>>;
   beginAttachmentLink(operationId: string, context: AttachmentLinkIntent): Promise<StorageResult<StorageOperationSnapshot>>;

@@ -43,7 +43,7 @@ internal class ImportJournal(private val files: MetadataFiles) {
         r.updatedAt = System.currentTimeMillis()
         val out = ByteArrayOutputStream()
         DataOutputStream(out).use { d ->
-            d.writeInt(if(r.spec.catalogId.isEmpty())2 else 3)
+            d.writeInt(if(r.spec.catalogId.isEmpty() && r.spec.bookId==0L)2 else 3)
             listOf(r.spec.operationId, r.spec.source, r.spec.tree, r.spec.filename, r.spec.mime,
                 r.spec.format, r.spec.category, r.token, r.stage, r.parent, r.uri, r.hash, r.error, r.link).forEach {
                 if (it.toByteArray(Charsets.UTF_8).size > 16000) throw StorageFailure("INVALID_FILE")
@@ -51,7 +51,7 @@ internal class ImportJournal(private val files: MetadataFiles) {
             }
             d.writeLong(r.spec.declaredSize ?: -1); d.writeLong(r.size); d.writeLong(r.createdAt); d.writeLong(r.updatedAt)
             d.writeLong(r.expectedSize); d.writeUTF(r.expectedHash)
-            if(r.spec.catalogId.isNotEmpty()){d.writeUTF(r.spec.catalogId); d.writeLong(r.spec.bookId); d.writeUTF(r.spec.bookUuid)}
+            if(r.spec.catalogId.isNotEmpty() || r.spec.bookId>0){d.writeUTF(r.spec.catalogId); d.writeLong(r.spec.bookId); d.writeUTF(r.spec.bookUuid)}
         }
         files.write(key(r.spec.operationId), out.toByteArray())
     }
@@ -122,7 +122,16 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
         if (!lock.tryLock()) throw StorageFailure("OPERATION_CONFLICT")
         try { return action() } finally { lock.unlock() }
     }
-    fun cancel(id: String) { cancelled.computeIfAbsent(id) { AtomicBoolean() }.set(true) }
+    private val streams=ConcurrentHashMap<String,MutableSet<Closeable>>()
+    private fun <T:Closeable,R> using(id:String,stream:T,work:(T)->R):R {
+        val set=streams.computeIfAbsent(id){ConcurrentHashMap.newKeySet()};set.add(stream)
+        try {return stream.use{if(cancelled[id]?.get()==true)throw StorageFailure("OPERATION_CANCELLED");work(it)}}
+        finally {set.remove(stream)}
+    }
+    fun cancel(id: String) {
+        cancelled.computeIfAbsent(id) { AtomicBoolean() }.set(true)
+        streams[id]?.toList()?.forEach{runCatching{it.close()}}
+    }
     fun all(): List<ImportRecord> = journal.all()
     fun lookup(id: String): ImportRecord? = journal.read(id)
     fun operation(id: String): ImportRecord = journal.read(id) ?: throw StorageFailure("INVALID_REFERENCE")
@@ -139,10 +148,10 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
             val stop=cancelled.computeIfAbsent(requestId){AtomicBoolean()}
             try {
             ready(r)
-            val actual = backend.read(r.spec.tree,r.uri).use { IncrementalCopy.digest(it,cancelled=stop::get,progress=progress) }
+            val actual = using(requestId,backend.read(r.spec.tree,r.uri)) { IncrementalCopy.digest(it,cancelled=stop::get,progress=progress) }
             if (actual.size != r.size || actual.sha256 != r.hash) throw StorageFailure("INTEGRITY_MISMATCH")
             actual
-            } finally {cancelled.remove(requestId,stop)}
+            } finally {cancelled.remove(requestId,stop);streams.remove(requestId)}
         }
     }
     fun import(spec: ImportSpec, progress: (String,Long,Long?) -> Unit = {_,_,_->}):ImportRecord = import(spec,null,progress)
@@ -162,7 +171,7 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
         try {
             if (r.stage in setOf("FILE_READY","LINKING","COMPLETED")) {
                 ready(r)
-                val actual = backend.read(r.spec.tree,r.uri).use { IncrementalCopy.digest(it,cancelled=stop::get) }
+                val actual = using(spec.operationId,backend.read(r.spec.tree,r.uri)) { IncrementalCopy.digest(it,cancelled=stop::get) }
                 if (actual.size != r.size || actual.sha256 != r.hash) throw StorageFailure("INTEGRITY_MISMATCH")
                 return@locked r
             }
@@ -173,7 +182,7 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
                 val candidates = backend.findCreated(r)
                 // Empty, renamed, ambiguous or incomplete listings cannot prove ownership/integrity.
                 if (candidates.size != 1) throw StorageFailure("RECOVERY_REQUIRED")
-                val actual = backend.read(r.spec.tree,candidates.single()).use { IncrementalCopy.digest(it,cancelled=stop::get) }
+                val actual = using(spec.operationId,backend.read(r.spec.tree,candidates.single())) { IncrementalCopy.digest(it,cancelled=stop::get) }
                 if (actual.size != r.expectedSize || actual.sha256 != r.expectedHash) throw StorageFailure("RECOVERY_REQUIRED")
                 r.uri=candidates.single(); r.size=actual.size; r.hash=actual.sha256
                 r.stage="FILE_READY"; r.error=""; journal.save(r)
@@ -182,12 +191,12 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
             if (stop.get()) throw StorageFailure("OPERATION_CANCELLED")
             backend.assertTree(r.spec.tree,true)
             if (r.hash.isNotEmpty() && r.uri.isNotEmpty()) {
-                val actual = backend.read(r.spec.tree,r.uri).use { IncrementalCopy.digest(it,cancelled=stop::get) }
+                val actual = using(spec.operationId,backend.read(r.spec.tree,r.uri)) { IncrementalCopy.digest(it,cancelled=stop::get) }
                 if (actual.size != r.size || actual.sha256 != r.hash) throw StorageFailure("INTEGRITY_MISMATCH")
                 r.stage="FILE_READY"; r.error=""; journal.save(r); return@locked r
             }
             progress("validating",0,r.spec.declaredSize)
-            backend.source(r.spec).use { BasicMediaValidation.validate(it,r.spec.format,stop::get) }
+            using(spec.operationId,backend.source(r.spec)) { BasicMediaValidation.validate(it,r.spec.format,stop::get) }
             if (r.uri.isEmpty()) {
                 // Persist the source fingerprint and unique token BEFORE creating media bytes.
                 // A verified backup descriptor supplies the expected fingerprint. Ingress and managed readback
@@ -195,7 +204,7 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
                 val expected = sourceProof?.let{(size,hash)->
                     if(size<=0||!hash.matches(Regex("[a-f0-9]{64}")))throw StorageFailure("INTEGRITY_MISMATCH")
                     CopyDigest(size,hash,byteArrayOf())
-                } ?: backend.source(r.spec).use { IncrementalCopy.digest(it,cancelled=stop::get) }
+                } ?: using(spec.operationId,backend.source(r.spec)) { IncrementalCopy.digest(it,cancelled=stop::get) }
                 if (expected.size <= 0 || (r.spec.declaredSize != null && expected.size != r.spec.declaredSize)) throw StorageFailure("INTEGRITY_MISMATCH")
                 r.expectedSize=expected.size; r.expectedHash=expected.sha256
                 r.parent = backend.parent(r.spec.tree,r.spec.category)
@@ -208,7 +217,7 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
             }
             r.stage="COPYING"; r.size=0; r.hash=""; r.error=""; journal.save(r)
             progress("copying",0,r.spec.declaredSize)
-            val copied = backend.source(r.spec).use { input -> backend.write(r.spec.tree,r.uri).use { output ->
+            val copied = using(spec.operationId,backend.source(r.spec)) { input -> using(spec.operationId,backend.write(r.spec.tree,r.uri)) { output ->
                 IncrementalCopy.digest(input,output,stop::get) { report("copying",it,r.spec.declaredSize) }
             } }
             if (copied.size <= 0 || (r.expectedHash.isNotEmpty() && (copied.size != r.expectedSize || copied.sha256 != r.expectedHash))
@@ -217,7 +226,7 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
             checkpoint("after-copy")
             r.size=copied.size; r.hash=copied.sha256; r.stage="VERIFYING"; journal.save(r)
             progress("verifying",0,r.size)
-            val actual = backend.read(r.spec.tree,r.uri).use { IncrementalCopy.digest(it,cancelled=stop::get) { bytes ->
+            val actual = using(spec.operationId,backend.read(r.spec.tree,r.uri)) { IncrementalCopy.digest(it,cancelled=stop::get) { bytes ->
                 val now=System.nanoTime(); if(now-lastReport>250_000_000L){lastReport=now; progress("verifying",bytes,r.size)}
             } }
             if (copied.size != actual.size || copied.sha256 != actual.sha256) throw StorageFailure("INTEGRITY_MISMATCH")
@@ -234,7 +243,7 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
                 journal.save(r)
             }
             throw e
-        } finally { cancelled.remove(spec.operationId,stop) }
+        } finally { cancelled.remove(spec.operationId,stop);streams.remove(spec.operationId) }
     }
     fun recover(id: String, progress: (String,Long,Long?)->Unit = {_,_,_->}): ImportRecord {
         val r = operation(id)
@@ -264,6 +273,18 @@ internal class DigitalStorageEngine(private val journal: ImportJournal, private 
             catch(e: FileNotFoundException) { /* already absent is idempotent */ }
             current.stage="DELETED"; journal.save(current)
         }
+    }
+    /** Caller has reconciled SQLite under the domain slot. Linked bytes are always retained.
+     * Persist terminal state before optional cleanup; inability to delete must not trap the UI. */
+    fun cancelImport(id: String, retainFile: Boolean = false) = locked(id) {
+        val r=operation(id)
+        if(r.stage in setOf("COMPLETED","DELETED","DISCARDED"))return@locked
+        val mayDelete=!retainFile && r.link.isEmpty() && r.uri.isNotEmpty()
+        r.stage="DISCARDED";r.error="";journal.save(r)
+        if(mayDelete)try{backend.delete(r.spec.tree,r.uri)}catch(_:Exception){
+            r.error="FILE_UNAVAILABLE";journal.save(r) // proven residue retained; never delete another attempt
+        }
+        // CREATING without a recorded URI is ambiguous: keep its bytes, never enumerate/delete guesses.
     }
     fun discard(id: String) = locked(id) {
         val r=operation(id)

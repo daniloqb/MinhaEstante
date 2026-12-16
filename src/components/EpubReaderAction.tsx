@@ -1,3 +1,4 @@
+import {navigationMessages} from '../services/reader/navigationMessages';
 import {BookActionButton} from './BookActionButton';
 import {useEffect,useRef,useState} from 'react';
 import {Capacitor} from '@capacitor/core';
@@ -16,7 +17,7 @@ export default function EpubReaderAction({book,palette,onClosed,revision=0,autoO
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;abort.current?.abort();};},[]);
  useEffect(()=>{let mounted=true;void new BookAttachmentRepository().getByBookId(book.id).then(a=>{if(mounted)setAvailable(a.some(r=>r.format==='epub'&&r.type==='ebook'));});return()=>{mounted=false;};},[book.id,revision]);
  async function open(){if(active.current||!book.uuid)return;active.current=true;setBusy(true);setError('');const controller=new AbortController();abort.current=controller;const db=DatabaseService.getInstance();let release:(()=>void)|undefined;
-  try{release=db.beginLibraryInteraction();await openEpubReading({db,catalog:activeCatalogId,bookId:book.id,bookUuid:book.uuid,labels:{...t,saveError:pdfMessages(locale).saveError},signal:controller.signal});}
+  try{release=db.beginLibraryInteraction();await openEpubReading({db,catalog:activeCatalogId,bookId:book.id,bookUuid:book.uuid,labels:{...t,...navigationMessages(locale),saveError:pdfMessages(locale).saveError},signal:controller.signal});}
   catch(e){if(alive.current)setError(e instanceof EpubSaveError?pdfMessages(locale).saveError:String(e).includes('DRM')?t.drm:t.unavailable);}
   finally{release?.();active.current=false;abort.current=undefined;if(alive.current){setBusy(false);onClosed();}}
  }

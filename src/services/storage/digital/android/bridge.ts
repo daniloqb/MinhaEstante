@@ -46,6 +46,7 @@ export interface AndroidManagedStorageBridge {
   recoverImport(request: { operationId: string }): Promise<StorageResult<StoredDigitalFile>>;
   beginAttachmentLink(request: { operationId: string; linkContext: AttachmentLinkIntent }): Promise<StorageResult<StorageOperationSnapshot>>;
   completeImportOperation(request: { operationId: string }): Promise<StorageResult<{ done: true }>>;
+  cancelImportOperation(request: { operationId: string; retainFile?: boolean }): Promise<StorageResult<{ done: true }>>;
   discardIncompleteImport(request: { operationId: string }): Promise<StorageResult<{ done: true }>>;
   addListener(event: 'importProgress', callback: (value: DigitalImportProgress) => void): Promise<PluginListenerHandle>;
   setDiagnosticFault(request: { interaction: 'user-initiated'; operationId: string; mode: string; afterBytes?: number }): Promise<StorageResult<{ done: true }>>;

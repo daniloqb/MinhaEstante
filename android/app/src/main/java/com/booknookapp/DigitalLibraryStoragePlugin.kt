@@ -31,7 +31,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** The owned library resolver supplies this only after checking native selection and catalog ownership. */
 internal data class CatalogStorageContext(val id: String, val tree: String, val engine: DigitalStorageEngine,
-    val validateBook: (Long, String) -> Unit, val validateLink: (ImportRecord, JSONObject, Boolean) -> Unit)
+    val validateBook: (Long, String) -> Unit, val validateLink: (ImportRecord, JSONObject, Boolean) -> Unit,
+    val validateCancellation: (ImportRecord) -> Unit)
 
 /** SAF metadata, grants, bounded native I/O and durable journal. No bibliographic rules. */
 @CapacitorPlugin(name = "DigitalLibraryStorage")
@@ -42,6 +43,7 @@ class DigitalLibraryStoragePlugin : Plugin() {
     @Volatile private var pickerPending = false
     private val development get() = BuildConfig.DEBUG && context.packageName == "com.booknookapp.dev"
     private val io = Executors.newFixedThreadPool(2)
+    private val cancellationIo = Executors.newCachedThreadPool()
     internal val catalogActivityMonitor=Any()
     @Volatile internal var librarySwitchBlocked: (() -> Boolean)? = null
     private val acceptedStorageCalls=java.util.concurrent.atomic.AtomicInteger()
@@ -704,7 +706,7 @@ class DigitalLibraryStoragePlugin : Plugin() {
         val tree=catalog?.tree ?: prefs.getString("active",null) ?: throw StorageFailure("NOT_CONFIGURED")
         val bookId=call.data.optLong("bookId",0);val bookUuid=call.getString("bookUuid").orEmpty()
         catalog?.validateBook?.invoke(bookId,bookUuid)
-        val spec=ImportSpec(id,source,tree,name,metadata.getString("mimeType")?:"",size,format,type,catalog?.id ?: "",if(catalog!=null)bookId else 0,if(catalog!=null)bookUuid else "")
+        val spec=ImportSpec(id,source,tree,name,metadata.getString("mimeType")?:"",size,format,type,catalog?.id ?: "",bookId,bookUuid)
         stored(storage.import(spec){stage,bytes,total->report(id,stage,bytes,total)})
     }
     @PluginMethod
@@ -724,7 +726,7 @@ class DigitalLibraryStoragePlugin : Plugin() {
     @PluginMethod
     fun cancelOperation(call: PluginCall) = answer(call) {
         val engine=resolveCatalogStorage?.invoke(call)?.engine ?: originalStorage
-        engine.cancel(string(call,"operationId"));obj("done" to true)
+        val id=string(call,"operationId");cancellationIo.execute{engine.cancel(id)};obj("done" to true)
     }
     @PluginMethod
     fun listOperations(call: PluginCall) = asyncAnswer(call) {obj("operations" to JSArray(storage.all().map(::snapshot)))}
@@ -747,6 +749,15 @@ class DigitalLibraryStoragePlugin : Plugin() {
         val id=string(call,"operationId");val r=storage.operation(id)
         requestCatalog.get()?.validateLink?.invoke(r,JSONObject(r.link),true)
         storage.complete(id);obj("done" to true)
+    }
+    @PluginMethod
+    fun cancelImportOperation(call: PluginCall) = asyncAnswer(call) {
+        val id=string(call,"operationId");val r=storage.operation(id)
+        requestCatalog.get()?.let { catalog ->
+            if(r.spec.catalogId!=catalog.id)throw StorageFailure("INVALID_REFERENCE")
+            catalog.validateCancellation(r)
+        }
+        storage.cancelImport(id,call.getBoolean("retainFile",false) ?: false);obj("done" to true)
     }
     @PluginMethod
     fun discardIncompleteImport(call: PluginCall) = asyncAnswer(call) {if(requestCatalog.get()!=null)throw StorageFailure("UNSUPPORTED_OPERATION");storage.discard(string(call,"operationId"));obj("done" to true)}

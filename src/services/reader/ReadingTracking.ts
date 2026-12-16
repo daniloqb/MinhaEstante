@@ -46,6 +46,11 @@ export async function insertTracking(db:IDatabaseService,r:ReadingTracking) {
 }
 export async function readerTrackingCheckpoint(db:IDatabaseService,bookId:number,attachmentId:string,format:'pdf'|'epub',current:number|null,total:number|null,chapter:string|null=null) {
   if(!await trackingExists(db))return;
+  // An index still being prepared is not a new zero/unknown checkpoint. Keep the last measured value.
+  if(format==='epub'&&current===null){
+    await db.execute('UPDATE reading_tracking SET chapter=?,updated_at=? WHERE book_id=? AND attachment_id=? AND format=?;',
+      [chapter,Date.now(),bookId,attachmentId,format]);return;
+  }
   await db.execute(`UPDATE reading_tracking SET current_value=?,total_value=?,chapter=?,updated_at=? WHERE book_id=? AND attachment_id=? AND format=?;`,
     [current,total,chapter,Date.now(),bookId,attachmentId,format]);
 }

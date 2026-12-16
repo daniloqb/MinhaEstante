@@ -146,7 +146,8 @@ class EpubReaderPlugin:Plugin() {
                     if(value?.optString("error")?.isNotEmpty()==true){status.text=label("unavailable");status.visibility=android.view.View.VISIBLE}
                     if(value!=null&&value.optString("cfi").startsWith("epubcfi(")&&value.optString("cfi").length<=8192){
                         val next=value.optLong("sequence",0)
-                        val location=JSObject().put("cfi",value.getString("cfi")).put("chapter",value.optString("chapter").take(500)).put("percentage",JSONObject.NULL)
+                        val percentage=value.optDouble("percentage",Double.NaN).takeIf{it.isFinite() && it in 0.0..100.0}
+                        val location=JSObject().put("cfi",value.getString("cfi")).put("chapter",value.optString("chapter").take(500)).put("percentage",percentage ?: JSONObject.NULL)
                         last=location
                         if(next!=sequence||paused){sequence=next;notifyListeners("epubLocation",JSObject(location.toString()).put("readerId",openingId).put("paused",paused))}
                     }

@@ -197,6 +197,11 @@ export class AndroidSafStorageProvider implements IDigitalStorageProvider, IDigi
   recoverImport(operationId: string): Promise<StorageResult<StoredDigitalFile>> {
     return this.run(() => { requireStorage(this.bridge.recoverImport, 'UNSUPPORTED_OPERATION'); return this.bridge.recoverImport({ operationId }); }, normalizeStoredFile);
   }
+  async cancelImportOperation(operationId: string, options?: {retainFile?: boolean}): Promise<StorageResult<void>> {
+    const result = await this.run(() => { requireStorage(this.bridge.cancelImportOperation, 'UNSUPPORTED_OPERATION');
+      return this.bridge.cancelImportOperation({ operationId, retainFile: options?.retainFile === true }); }, v => { requireStorage(v?.done, 'OPERATION_FAILED'); return { done: true as const }; });
+    return result.status === 'success' ? storageSuccess(undefined) : result;
+  }
   readonly recovery = {
     listPendingImports: async () => {
       const result = await this.listOperations();

@@ -19,7 +19,7 @@ export function composeDigitalLibrary<P extends IDigitalStorageProvider & IDigit
       if (operations.status !== 'success') return { configuration, recovery: [operations] };
       const recovery = [];
       for (const operation of operations.value) {
-        if (!['COMPLETED', 'DELETED', 'DISCARDED'].includes(operation.state)) recovery.push(await coordinator.recover(operation.operationId));
+        if (operation.state === 'LINKING') recovery.push(await coordinator.recover(operation.operationId));
       }
       return { configuration, recovery };
     },

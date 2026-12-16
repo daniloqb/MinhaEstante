@@ -1,3 +1,4 @@
+import {navigationMessages} from '../services/reader/navigationMessages';
 import {BookActionButton} from './BookActionButton';
 import {useEffect,useRef,useState} from 'react';
 import {BookOpen} from 'lucide-react';
@@ -29,7 +30,7 @@ export default function PdfReaderAction({book,palette,onClosed,revision,autoOpen
     const db=DatabaseService.getInstance();let release:(()=>void)|undefined;
     try {
       release=db.beginLibraryInteraction();
-      await openPdfReading({db,catalog:activeCatalogId,bookId:book.id,bookUuid:book.uuid,readerId:id,labels:t,
+      await openPdfReading({db,catalog:activeCatalogId,bookId:book.id,bookUuid:book.uuid,readerId:id,labels:{...t,...navigationMessages(locale)},
         colors:{paperSurface:palette.paperSurface,textOnPaper:palette.textOnPaper},signal:cancellation.signal});
     } catch(e) {if(alive.current)setError(e instanceof PdfReadingError&&e.code==='save'?t.saveError:t.unavailable);}
     finally{release?.();session.current=undefined;abort.current=undefined;if(alive.current){setBusy(false);onClosed();}}

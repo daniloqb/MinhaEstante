@@ -57,6 +57,7 @@ export class DigitalAttachmentCoordinator implements IDigitalAttachmentCoordinat
     return this.slot(`${request.bookId}:${request.type}`, async () => {
       const stored = normalizeStoredFile(request.imported);
       const operation = unwrap(await this.journal.getOperation(stored.operationId));
+      requireStorage(!['DISCARDED', 'DELETED', 'DELETING'].includes(operation.state), 'OPERATION_CANCELLED');
       requireStorage(operation.stored && operation.stored.file.storageReference === stored.file.storageReference
         && operation.stored.file.storageProvider === stored.file.storageProvider
         && operation.stored.integrity.checksum.value === stored.integrity.checksum.value
@@ -120,6 +121,31 @@ export class DigitalAttachmentCoordinator implements IDigitalAttachmentCoordinat
       const complete = await this.journal.completeImportOperation(stored.operationId);
       if (complete.status !== 'success') return storageFailure('RECOVERY_REQUIRED');
       return storageSuccess(persisted);
+    });
+  }
+  async cancel(operationId: string, bookId: number, bookUuid: string, type: BookAttachment['type']): Promise<StorageResult<void>> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new DigitalAttachmentCoordinator(db, this.storage, this.journal).cancel(operationId, bookId, bookUuid, type));
+    return this.slot(`${bookId}:${type}`, async () => {
+      const op = unwrap(await this.journal.getOperation(operationId));
+      requireStorage(op.type === type && (op.linkContext?.bookId ?? op.ownerBookId) === bookId
+        && (op.linkContext?.bookUuid ?? op.ownerBookUuid) === bookUuid, 'ATTACHMENT_CONFLICT');
+      if (['COMPLETED', 'DELETED', 'DISCARDED'].includes(op.state)) return storageSuccess(undefined);
+      // A commit may have succeeded before its acknowledgement was lost. Preserve it, never replay it.
+      if (op.stored) {
+        const rows = await this.db.query<{ id: string }>('SELECT id FROM book_attachments WHERE storage_provider = ? AND storage_reference = ? LIMIT 1;',
+          [op.stored.file.storageProvider, op.stored.file.storageReference]);
+        if (rows.length) {
+          if (!op.linkContext) {
+            // A provider may deduplicate an unlinked copy against a confirmed token. Invalidate only its receipt.
+            requireStorage(this.journal.cancelImportOperation, 'UNSUPPORTED_OPERATION');
+            return this.journal.cancelImportOperation(operationId, {retainFile:true});
+          }
+          requireStorage(!!op.linkContext && rows[0].id === op.linkContext.attachmentId, 'RECOVERY_REQUIRED');
+          return this.journal.completeImportOperation(operationId);
+        }
+      }
+      requireStorage(this.journal.cancelImportOperation, 'UNSUPPORTED_OPERATION');
+      return this.journal.cancelImportOperation(operationId);
     });
   }
   async recover(operationId: string): Promise<StorageResult<BookAttachment | StoredDigitalFile>> {

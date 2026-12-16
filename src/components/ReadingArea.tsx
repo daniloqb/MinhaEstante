@@ -70,12 +70,12 @@ export default function ReadingArea({mode,palette,book,books=[],revision=0,onSel
   const percentage=row.currentValue!=null&&row.totalValue&&row.totalValue>0?Math.min(100,row.currentValue/row.totalValue*100):null;
   const percentageLabel=percentage===null?'':formatTrackingPercentage(percentage,locale);
   const formatLabel=row.format==='fisico'?t.physical:row.format==='audio'?t.audio:t[row.format];
-  const numeric=row.currentValue==null?'':row.format==='audio'?`${formatAudioTime(row.currentValue)}${row.totalValue!=null?` / ${formatAudioTime(row.totalValue)}`:''}`:`${row.format==='epub'?'':t.current} ${row.currentValue}${row.totalValue!=null?` / ${row.totalValue}`:''}`.trim();
+  const numeric=row.currentValue==null?'':row.format==='epub'?(percentage===null?'':`${percentageLabel}%`):row.format==='audio'?`${formatAudioTime(row.currentValue)}${row.totalValue!=null?` / ${formatAudioTime(row.totalValue)}`:''}`:`${t.current} ${row.currentValue}${row.totalValue!=null?` / ${row.totalValue}`:''}`.trim();
   return <PaperCard key={row.id} palette={palette} className={mode==='home'?'w-72 shrink-0 snap-start':'w-full'}>
    <div className="flex gap-3"><BookCoverView palette={palette} book={selected} title={selected.titulo} author={selected.autores[0]} coverUrl={selected.capaUrl} width={64} height={96} onClick={()=>onSelectBook?.(selected)}/>
     <div className="min-w-0 flex-1"><h3 className="font-serif font-bold text-lg line-clamp-2">{selected.titulo}</h3><p className="text-sm truncate">{selected.autores.join(', ')}</p><p className="text-xs mt-2">{formatLabel}</p></div></div>
    <div className="text-sm mt-3 space-y-1">{attachment&&<p className="truncate">{attachment.filename}</p>}
-    {row.chapter&&<p>{row.chapter}</p>}{numeric&&<p>{numeric}{percentage!==null?` — ${percentageLabel}%`:''}</p>}
+    {row.chapter&&<p>{row.chapter}</p>}{numeric&&<p>{numeric}{percentage!==null&&row.format!=='epub'?` — ${percentageLabel}%`:''}</p>}
     {!numeric&&position&&<p>{row.format==='pdf'?`${t.current} ${position.location}`:row.format==='audio'?`${t.seconds} ${position.location}`:t.position}</p>}
     {percentage!==null&&<progress className="w-full h-1.5 accent-amber-700" max={100} value={percentage} aria-label={`${percentageLabel}%`}/>}
     {row.format!=='fisico'&&!attachment&&<p>{t.missing}</p>}

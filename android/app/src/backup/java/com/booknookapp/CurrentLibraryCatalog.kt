@@ -93,6 +93,12 @@ internal class CurrentLibraryCatalog(private val context: Context, val target: S
             engine().verify(r.token)
         }
     }
+    fun validateCancellation(r:ImportRecord) {
+        demand(r.spec.catalogId==target && r.spec.tree==tree)
+        demand(snapshot().getValue("book_attachments").none {
+            it.optString("storage_provider")=="saf_document" && it.optString("storage_reference")==r.token
+        },"ATTACHMENT_CONFLICT")
+    }
     fun cover(path:String):JSONObject {
         val allowed=origin.getJSONArray("covers").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
         SyntheticExportPolicy.currentCover(target,path,allowed)

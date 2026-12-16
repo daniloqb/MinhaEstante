@@ -220,13 +220,15 @@ export class WebOpfsStorageProvider implements IDigitalStorageProvider, IDigital
       if (r) {
         r = await this.record(request.operationId);
         requireStorage(r.type === request.type && r.format === request.format, 'OPERATION_CONFLICT');
+        requireStorage(!['DISCARDED','DELETED','DELETING'].includes(r.state), 'OPERATION_CANCELLED');
         if (r.stored) { await this.verifyRecord(r, 'committed', context?.signal);
           if (r.state === 'RECOVERY_REQUIRED') { r.state = r.confirmed ? 'COMPLETED' : r.linkContext ? 'LINKING' : 'FILE_READY'; r.errorCode = undefined; await this.save(r); }
           return r.stored; }
       } else {
         r = { version: 1, token: crypto.randomUUID(), operationId: safeId(request.operationId), type: request.type,
           format: request.format, filename: selected.filename, mimeType: mime(request.format), state: 'PREPARING',
-          bytesProcessed: 0, createdAt: Date.now(), updatedAt: Date.now() };
+          bytesProcessed: 0, createdAt: Date.now(), updatedAt: Date.now(),
+          ...(request.targetBook ? {ownerBookId:request.targetBook.id,ownerBookUuid:request.targetBook.uuid} : {}) };
         await this.save(r); await this.point('intent', r);
       }
       try {
@@ -265,7 +267,7 @@ export class WebOpfsStorageProvider implements IDigitalStorageProvider, IDigital
   }
   recoverImport(id: string): Promise<StorageResult<StoredDigitalFile>> {
     return this.result(() => this.lock('opfs-content', () => this.lock(`opfs-operation:${safeId(id)}`, async () => {
-      const r = await this.record(id); await this.layout();
+      const r = await this.record(id); requireStorage(!['DISCARDED','DELETED','DELETING'].includes(r.state), 'OPERATION_CANCELLED'); await this.layout();
       if (r.stored) { await this.verifyRecord(r, 'committed');
         r.state = r.confirmed ? 'COMPLETED' : r.linkContext ? 'LINKING' : 'FILE_READY'; r.errorCode = undefined; await this.save(r); return r.stored; }
       try { return await this.promote(r); }
@@ -318,7 +320,7 @@ export class WebOpfsStorageProvider implements IDigitalStorageProvider, IDigital
   }); }
   beginAttachmentLink(id: string, context: AttachmentLinkIntent) {
     return this.result(() => this.lock(`opfs-operation:${safeId(id)}`, async () => {
-      const r = await this.record(id); requireStorage(r.stored, 'RECOVERY_REQUIRED');
+      const r = await this.record(id); requireStorage(!['DISCARDED','DELETED','DELETING'].includes(r.state), 'OPERATION_CANCELLED'); requireStorage(r.stored, 'RECOVERY_REQUIRED');
       const next = normalizeLinkIntent(context);
       requireStorage(!r.linkContext || JSON.stringify(r.linkContext) === JSON.stringify(next), 'OPERATION_CONFLICT');
       await this.verifyRecord(r, 'committed'); r.linkContext = next;
@@ -382,6 +384,13 @@ export class WebOpfsStorageProvider implements IDigitalStorageProvider, IDigital
     });
   }
   async deleteManagedFile(_request: DeleteManagedFileRequest): Promise<StorageResult<void>> { return storageFailure('UNSUPPORTED_OPERATION'); }
+  cancelImportOperation(id: string): Promise<StorageResult<void>> {
+    return this.result(() => this.lock('opfs-content', () => this.lock(`opfs-operation:${safeId(id)}`, async () => {
+      const r = await this.record(id);
+      if (['COMPLETED','DELETED','DISCARDED'].includes(r.state)) return;
+      r.state = 'DISCARDED'; r.errorCode = undefined; await this.save(r);
+    })));
+  }
   readonly recovery = {
     listPendingImports: async () => {
       const listed = await this.listOperations(); if (listed.status !== 'success') return listed;

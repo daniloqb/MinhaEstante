@@ -21,6 +21,50 @@ class DigitalStorageCoreTest {
         try{f.engine().import(spec("changed-backup"),sourceProof=pdf.size.toLong() to sha(pdf));fail("changed bytes accepted")}
         catch(e:StorageFailure){assertEquals("INTEGRITY_MISMATCH",e.code)}
     }}
+
+    @Test fun cancelledInvalidAttemptsAreTerminalAndIdempotent(){Fixture().use{f->
+        val engine=f.engine()
+        for(format in listOf("epub","pdf","mp3")){
+            val request=spec("invalid-$format",format,8)
+            f.backend.sources["source"]={"notmedia".byteInputStream()}
+            try{engine.import(request);fail("invalid accepted")}catch(_:StorageFailure){}
+            engine.cancelImport(request.operationId);engine.cancelImport(request.operationId)
+            assertEquals("DISCARDED",engine.operation(request.operationId).stage)
+            try{engine.recover(request.operationId);fail("discarded replayed")}catch(_:StorageFailure){}
+        }
+        f.backend.sources["source"]={pdf.inputStream()};assertEquals("FILE_READY",engine.import(spec("valid-after-cancel")).stage)
+    }}
+    @Test fun cancelledOwnedCopyRemovesOnlyItsBytesAndRetainsLinkedAndUncertainBytes(){Fixture().use{f->
+        f.backend.sources["source"]={pdf.inputStream()};val engine=f.engine()
+        val previous=engine.import(spec("previous"));engine.beginLink("previous","durable-intent");engine.complete("previous")
+        val copy=engine.import(spec("copy"));engine.cancelImport("copy");engine.cancelImport("copy")
+        assertFalse(File(copy.uri).exists());assertTrue(File(previous.uri).exists());assertEquals("COMPLETED",engine.operation("previous").stage)
+        val retained=engine.import(spec("retained"));engine.cancelImport("retained",true);assertTrue(File(retained.uri).exists())
+        val linked=engine.import(spec("linked"));engine.beginLink("linked","unconfirmed-link");engine.cancelImport("linked")
+        assertTrue(File(linked.uri).exists());assertEquals("DISCARDED",engine.operation("linked").stage)
+        f.backend.dieCreate=true
+        try{engine.import(spec("uncertain"));fail("death not injected")}catch(_:AssertionError){}
+        val before=File(f.backend.root,"ebook").listFiles()!!.map{it.name}.toSet()
+        f.engine().cancelImport("uncertain");assertEquals(before,File(f.backend.root,"ebook").listFiles()!!.map{it.name}.toSet())
+    }}
+    @Test fun cancellationClosesAnActiveStalledReadAndDrainsBeforeDiscard(){Fixture().use{f->
+        val entered=CountDownLatch(1);val closed=CountDownLatch(1)
+        f.backend.sources["source"]={object:InputStream(){
+            override fun read():Int {entered.countDown();check(closed.await(5,TimeUnit.SECONDS));throw IOException("closed")}
+            override fun close(){closed.countDown()}
+        }}
+        val engine=f.engine();val pool=Executors.newSingleThreadExecutor()
+        try{val work=pool.submit<Boolean>{try{engine.import(spec("stalled"));false}catch(_:Exception){true}}
+            assertTrue(entered.await(5,TimeUnit.SECONDS));engine.cancel("stalled");assertTrue(work.get(5,TimeUnit.SECONDS))
+            engine.cancelImport("stalled");assertEquals("DISCARDED",engine.operation("stalled").stage)
+        }finally{pool.shutdownNow()}
+    }}
+    @Test fun originalCatalogOwnershipSurvivesJournalReopen(){Fixture().use{f->
+        f.backend.sources["source"]={pdf.inputStream()};val request=spec("original-owned").copy(bookId=1,bookUuid="synthetic-book")
+        f.engine().import(request);val record=f.engine().operation(request.operationId)
+        assertEquals("",record.spec.catalogId);assertEquals(1L,record.spec.bookId);assertEquals("synthetic-book",record.spec.bookUuid)
+        f.engine().cancelImport(request.operationId);assertEquals("DISCARDED",f.engine().operation(request.operationId).stage)
+    }}
     private val pdf="%PDF-1.4\n1 0 obj <<>> endobj\n%%EOF\n".toByteArray()
     private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
     private class DiskMetadata(val root:File):MetadataFiles{

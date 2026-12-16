@@ -124,7 +124,7 @@ class PdfReaderPlugin : Plugin() {
             val controls=overlays.bar()
             controls.addView(button("‹"){go(page-1)}.apply {contentDescription=label("previous")})
             controls.addView(indicator,LinearLayout.LayoutParams(0,-2,1f));indicator.gravity=Gravity.CENTER
-            indicator.setTextColor(Color.WHITE)
+            indicator.setTextColor(Color.WHITE);indicator.textSize=12f;indicator.minimumHeight=dp(44);indicator.isFocusable=true;indicator.setOnClickListener{jumpToPage()}
             controls.addView(button("›"){go(page+1)}.apply {contentDescription=label("next")})
             controls.addView(button("−"){scale(zoom/1.3f)}.apply {contentDescription=label("zoomOut")})
             controls.addView(button("+"){scale(zoom*1.3f)}.apply {contentDescription=label("zoomIn")})
@@ -143,14 +143,34 @@ class PdfReaderPlugin : Plugin() {
             scroll.post {if(!closed.get()) {fitted=max(1,scroll.width);canvasView.layoutPages();initialized=true;go(page)}}
             scroll.addOnLayoutChangeListener {_,l,_,r,_,ol,_,orr,_->if(initialized && r-l!=orr-ol && r-l>0){fitted=r-l;canvasView.layoutPages();go(page)}}
         }
-        fun updateIndicator(){indicator.text="$page / ${sizes.size}";indicator.contentDescription="${label("page")} $page / ${sizes.size}"}
+        var jumpDialog:android.app.AlertDialog?=null
+        fun jumpToPage(){
+            if(closed.get() || jumpDialog!=null)return
+            overlays.timer.pin(true)
+            val input=EditText(activity).apply {
+                inputType=android.text.InputType.TYPE_CLASS_NUMBER
+                setText(page.toString());selectAll();contentDescription=label("page")
+            }
+            val prompt=android.app.AlertDialog.Builder(activity).setTitle(label("goTo"))
+                .setMessage("${label("page")} $page / ${sizes.size}\n${label("range")} 1 ${label("rangeAnd")} ${sizes.size}")
+                .setView(input).setNegativeButton(label("cancel"),null).setPositiveButton(label("go"),null).create()
+            jumpDialog=prompt
+            prompt.setOnDismissListener {jumpDialog=null;overlays.timer.pin(false)}
+            prompt.setOnShowListener {prompt.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val target=ReaderNavigation.page(input.text.toString(),sizes.size)
+                if(target==null)input.error="${label("range")} 1 ${label("rangeAnd")} ${sizes.size}"
+                else {go(target);prompt.dismiss()}
+            }}
+            prompt.show();input.requestFocus()
+        }
+        fun updateIndicator(){indicator.text="$page / ${sizes.size} · ${label("goTo")}";indicator.contentDescription="${label("page")} $page / ${sizes.size}. ${label("goTo")}"}
         fun go(target:Int){page=target.coerceIn(1,sizes.size);val selected=page;updateIndicator();scroll.post {if(!closed.get()){scroll.scrollTo(0,canvasView.offsets[selected-1]);emit("position")}}}
         fun scale(value:Float){val next=value.coerceIn(1f,3f);if(abs(next-zoom)<.02f)return;zoom=next;canvasView.layoutPages();go(page)}
         fun saving(failed:Boolean){status.text=label("saveError");status.visibility=if(failed)View.VISIBLE else View.GONE}
         fun emit(kind:String){if(!closed.get())notifyListeners("readerEvent",JSObject().put("readerId",id).put("kind",kind).put("page",page).put("total",sizes.size))}
         fun close() {
             if(!closed.compareAndSet(false,true))return
-            overlays.timer.dispose()
+            jumpDialog?.dismiss();overlays.timer.dispose()
             val lastPage=page
             dialog.dismiss();reader=null
             // FIFO: no PdfRenderer call or bitmap publication survives descriptor release.

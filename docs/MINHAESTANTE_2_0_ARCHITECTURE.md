@@ -1,5 +1,22 @@
 # MinhaEstante 2.0 — Fundação de Dados e Armazenamento Digital
 
+> Fase 5.6 (16/12/2026), implementação com APK de homologação posteriormente
+> instalado por autorização, versão **33 / 2.0-33** e principal preservado.
+> Preparação Release/AAB verificada em `--check`, sem novo AAB ou publicação.
+> Os detalhes abaixo descrevem a implementação: cancelamento de anexos usa
+> o mesmo journal/coordenador/slot e `DISCARDED`, consulta SQLite antes de encerrar
+> e só remove cópia exclusiva com URI comprovado; links e tokens compartilhados
+> ficam protegidos. Streams nativos são fechados por identidade para abortar I/O.
+> Bootstrap não repete fontes incompletas; reconciliação `LINKING` preservada.
+> O shell EPUB gera índice textual uma vez por abertura após o primeiro display,
+> converte CFI em localização/percentual e transmite o valor validado pela bridge.
+> CFI e percentual usam a transação/tabelas existentes; ausência de índice não
+> apaga a última medida. Não há DDL, cache persistente de índice ou novo modelo
+> de sessões. PDF `go()` e EPUB `display(CFI)` sustentam os diálogos Ir para;
+> pin independente de press/release conserva auto-hide de 3,5 s após fechar.
+> Testes/compilações/Chrome locais aprovados, homologação física pendente.
+> [Decisões, testes e limitações](MINHAESTANTE_5_6_ASSOCIACAO_PROGRESSO_NAVEGACAO.md).
+
 > Fase 5.5.2 (16/12/2026): `BookStorage` mantém preferências de apresentação
 > versionadas por catálogo/aba em localStorage, lidas após o bootstrap resolver
 > a seleção. Helpers puros definem padrões/validação e extraem os predicados,

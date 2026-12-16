@@ -1,5 +1,31 @@
 # MinhaEstante — contexto de continuidade para agentes de programação
 
+## Fase 5.6 — associação, progresso EPUB e navegação — 16/12/2026
+
+**Atualização posterior autorizada:** homologação instalada em **33 / 2.0-33**,
+assinatura/primeira instalação/diretório de dados preservados. APK auditado e
+relido idêntico (`b7ee78cc6cd560b9fa42f302101f7368ab759801fc39f41b4cff1d998c21e587`),
+17.116.527 bytes; abertura COLD e processo ativo. Principal consultado na
+32 / 2.0-32 (base + três splits), APKs/metadados intactos. Sem cenário funcional
+A–E ou banco privado. Configuração nativa agora 33 / 2.0-33; pipeline `build:aab
+-- --version-code 33 --version-name 2.0-33 --check` aprovado: 1.307 testes JS,
+188 JVM aprovados/quatro ignorados, builds/sync/compilação/auditoria Release.
+Para gerar depois: `npm run build:aab`, senhas só no terminal; novo AAB não gerado
+nem publicado. Conferir código ainda não usado na Play Console antes do upload.
+O parágrafo seguinte descreve a entrega inicial anterior à instalação.
+
+Implementação local preparada para homologação, sem APK/instalação/publicação ou
+mudança de versão. Cancelar operação encerra o recibo existente com preservação
+de anexos confirmados e bloqueio de callbacks tardios; fontes com falha não são
+reprocessadas no bootstrap. EPUB calcula localizações textuais e percentual com
+epub.js 0.3.93, mantém CFI como âncora e usa os campos de tracking existentes,
+sem migração. Rodapé e card mostram progresso; Ir para página no PDF e percentual
+no EPUB reutilizam navegação e fixam o overlay durante o diálogo. Índice em memória
+por abertura; posição visitada segue o modelo atual, sem maior avanço inventado.
+210 testes JS/42 JVM, TypeScript, builds e Chrome sintético aprovados; não equivalem
+a homologação Android. Sem nova campanha de backup/bibliotecas/player.
+[Resultados A–O e limites](MINHAESTANTE_5_6_ASSOCIACAO_PROGRESSO_NAVEGACAO.md).
+
 ## Fase 5.5.2 — Estante e filtros por aba — 16/12/2026
 
 **Concluída e aceita pelo usuário em 16/12/2026**, após atualização autorizada da

@@ -1,10 +1,11 @@
 import ePub,{EpubCFI} from 'epubjs';
+import {epubProgress,percentageTarget} from './progress';
 import DOMPurify from 'dompurify';
 import './reader.css';
 import {createReaderOverlay,bindReadingTap} from './overlay';
 
 const element=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
-const state:{cfi:string;chapter:string;percentage:null;sequence:number;error:string;appearance?:{font:number;lineHeight:number;theme:string}}={cfi:'',chapter:'',percentage:null,sequence:0,error:''};
+const state:{cfi:string;chapter:string;percentage:number|null;sequence:number;error:string;appearance?:{font:number;lineHeight:number;theme:string}}={cfi:'',chapter:'',percentage:null,sequence:0,error:''};
 (window as any).__readerState=state;
 async function main(){
  const config=await (await fetch('../config.json',{cache:'no-store'})).json(),t=config.labels;
@@ -20,6 +21,7 @@ async function main(){
  }
  bindReadingTap(document,()=>overlay.toggle());
  window.addEventListener('pagehide',()=>overlay.dispose(),{once:true});
+ const jump=element<HTMLDialogElement>('jump');
  const base=new URL(config.bookUrl);
  if(base.origin!==location.origin||!base.pathname.endsWith('/book/'))throw Error('UNAVAILABLE');
  const book=ePub(config.bookUrl,{openAs:'directory',replacements:'none'});
@@ -46,6 +48,15 @@ async function main(){
  const placeholder=document.createElement('option');placeholder.textContent=t.contents;placeholder.value='';select.append(placeholder);
  for(const chapter of toc){const href=new URL(chapter.href,base);if(href.origin!==base.origin||!href.pathname.startsWith(base.pathname))continue;
   const option=document.createElement('option');option.value=chapter.href;option.textContent=chapter.label;select.append(option);}
+ let indexReady=false,indexFailed=false;
+ const jumpButton=element<HTMLButtonElement>('goTo'),progress=element('progress');
+ const showProgress=()=>{
+  const measured=indexReady&&state.cfi?epubProgress(book.locations as any,state.cfi):null;
+  const percentage=measured?.percentage??null;
+  if(state.percentage!==percentage){state.percentage=percentage;state.sequence++;}
+  progress.textContent=measured?`${t.location} ${measured.location}/${measured.totalLocations} · ${Math.round(measured.percentage)}%`:indexReady||indexFailed?t.progressUnavailable:t.calculating;
+  jumpButton.disabled=!indexReady;
+ };
  rendition.on('relocated',(location:any)=>{
   if(!location?.start?.cfi)return;
   const href=location.start.href?.split('#')[0];const chapter=toc.find(item=>item.href.split('#')[0]===href);
@@ -54,12 +65,25 @@ async function main(){
   const title=(chapter?.label??`${t.chapter} ${location.start.index+1}`).replace(/\s+/g,' ').trim().slice(0,500);
   if(state.cfi!==confirmed||state.chapter!==title)state.sequence++;
   state.cfi=confirmed;state.chapter=title;
-  element('chapter').textContent=state.chapter;
+  element('chapter').textContent=state.chapter;showProgress();
  });
  let queue=Promise.resolve();const act=(fn:()=>Promise<unknown>)=>{queue=queue.then(fn).then(()=>{}).catch(()=>{state.error='UNAVAILABLE';element('error').textContent=t.unavailable;});};
  element('previous').setAttribute('aria-label',t.previous);element('next').setAttribute('aria-label',t.next);
  const navigate=(fn:()=>Promise<unknown>)=>act(async()=>{preservedAnchor=null;return fn();});
  element('previous').onclick=()=>navigate(()=>rendition.prev());element('next').onclick=()=>navigate(()=>rendition.next());
+ jumpButton.textContent=t.goTo;jumpButton.disabled=true;
+ element('jumpTitle').textContent=t.goTo;element('jumpLabel').textContent=t.percentageLabel;
+ element('jumpCancel').textContent=t.cancel;element('jumpGo').textContent=t.go;
+ const jumpInput=element<HTMLInputElement>('jumpValue');
+ jumpButton.onclick=()=>{if(!indexReady)return;jumpInput.value=String(Math.round(state.percentage??0));
+  element('jumpPosition').textContent=progress.textContent;overlay.pin(true);jump.showModal();jumpInput.focus();jumpInput.select();};
+ jump.addEventListener('close',()=>{overlay.pin(false);jumpButton.focus();});
+ element('jumpCancel').onclick=()=>jump.close();
+ element<HTMLFormElement>('jumpForm').onsubmit=event=>{event.preventDefault();
+  let target:string|null=null;try{target=percentageTarget(book.locations as any,jumpInput.value);}catch{/* invalid index */}
+  if(!target){jumpInput.setCustomValidity(`${t.range} 0 ${t.rangeAnd} 100`);jumpInput.reportValidity();return;}
+  jumpInput.setCustomValidity('');jump.close();navigate(()=>rendition.display(target!));};
+ jumpInput.oninput=()=>jumpInput.setCustomValidity('');
  select.onchange=()=>{if(select.value)navigate(()=>rendition.display(select.value));};
  element('settings').setAttribute('aria-label',t.font);element('settings').onclick=()=>{element('appearance').hidden=!element('appearance').hidden;};
  element('fontLabel').textContent=t.font;element('lineLabel').textContent=t.lineHeight;
@@ -79,5 +103,11 @@ async function main(){
  await appearance();
  overlay.show();
  try{await rendition.display(initial);}catch{preservedAnchor=null;await rendition.display();}
+ showProgress();
+ // Index once per opening, in epub.js's asynchronous section queue, after the first readable page.
+ // No persistent index is needed for tracking: its percentage already lives in reading_tracking.
+ void book.locations.generate(1600).then(()=>{
+  indexReady=book.locations.length()>1;indexFailed=!indexReady;showProgress();
+ }).catch(()=>{indexFailed=true;showProgress();});
 }
 main().catch(()=>{state.error='UNAVAILABLE';element('error').textContent='EPUB — unavailable';});

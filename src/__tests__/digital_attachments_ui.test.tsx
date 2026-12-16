@@ -34,10 +34,11 @@ async function setup(formats: BookFormat[] = ['fisico'], db: IDatabaseService = 
   provider.importFile.mockImplementation(async (request, context) => {
     const result = await importFile(request, context);
     if (result.status === 'success') ops.set(request.operationId, { operationId: request.operationId, state: 'FILE_READY',
-      type: request.type, format: request.format, bytesProcessed: result.value.integrity.sizeBytes, createdAt: 1, updatedAt: 1, stored: result.value });
+      type: request.type, format: request.format, bytesProcessed: result.value.integrity.sizeBytes, createdAt: 1, updatedAt: 1, ownerBookId:book.id,ownerBookUuid:book.uuid, stored: result.value });
     return result;
   });
   const getOperation = async (id: string) => {
+    if (ops.has(id)) return storageSuccess(ops.get(id)!);
     const stored = [...provider.files.values()].find(file => file.operationId === id);
     return stored ? storageSuccess(ops.get(id) ?? { operationId: id, state: 'FILE_READY' as const, type: stored.metadata.format === 'epub' || stored.metadata.format === 'pdf' ? 'ebook' as const : 'audiobook' as const,
       format: stored.metadata.format, bytesProcessed: stored.integrity.sizeBytes, createdAt: 1, updatedAt: 1, stored }) : storageFailure('INVALID_REFERENCE');
@@ -49,6 +50,8 @@ async function setup(formats: BookFormat[] = ['fisico'], db: IDatabaseService = 
       const op = await getOperation(id); if (op.status !== 'success') return op;
       const next = { ...op.value, state: 'LINKING' as const, linkContext }; ops.set(id, next); return storageSuccess(next);
     },
+    cancelImportOperation: vi.fn(async (id:string) => {const op=ops.get(id);if(!op)return storageFailure('INVALID_REFERENCE');
+      ops.set(id,{...op,state:'DISCARDED'});return storageSuccess(undefined);}),
     completeImportOperation: vi.fn(async (id: string) => { ops.set(id, { ...ops.get(id)!, state: 'COMPLETED' }); return storageSuccess(undefined); }),
   });
   const library = composeDigitalLibrary(db, p);
@@ -292,9 +295,9 @@ describe('3.2 management through the existing coordinator (simulated storage, re
     await h.presentation.replace(h.type);
     expect(h.presentation.getSnapshot().confirmation?.kind).toBe('replace'); expect(await h.snapshot()).toEqual(before);
     const prepared = [...h.ops.values()].find(o => o.state === 'FILE_READY')!;
-    expect(prepared.linkContext).toBeUndefined(); h.presentation.cancelConfirmation();
+    expect(prepared.linkContext).toBeUndefined(); await h.presentation.cancelConfirmation();
     await h.library.initialize();
-    expect(await h.snapshot()).toEqual(before); expect(h.ops.get(prepared.operationId)?.state).toBe('FILE_READY');
+    expect(await h.snapshot()).toEqual(before); expect(h.ops.get(prepared.operationId)?.state).toBe('DISCARDED');
     expect(h.provider.deleteManagedFile).not.toHaveBeenCalled();
   });
   it.each(['epub','pdf','mp3','m4a','m4b'] as const)('preserves compatible %s position, ID and deliberate history for identical bytes', async format => {
@@ -345,7 +348,7 @@ describe('3.2 management through the existing coordinator (simulated storage, re
     const h = await occupied(), before = await h.snapshot(); await h.presentation.requestDetach(h.type);
     expect(h.presentation.getSnapshot().confirmation?.hasPosition).toBe(true);
     expect(markup(h.presentation.getSnapshot())).toContain(TRANSLATIONS['pt-BR'].attachments.positionRemoved);
-    h.presentation.cancelConfirmation(); expect(await h.snapshot()).toEqual(before);
+    await h.presentation.cancelConfirmation(); expect(await h.snapshot()).toEqual(before);
   });
   it('detaches one slot without physical deletion or any bibliographic/history changes', async () => {
     const h = await occupied(); h.select('mp3'); await h.presentation.add('audiobook'); const before = await h.snapshot();
@@ -437,7 +440,7 @@ describe('3.2 management through the existing coordinator (simulated storage, re
     expect(result.status === 'error' && result.error.code).toBe('ATTACHMENT_CONFLICT'); expect(await h.snapshot()).toEqual(before);
     const detach = await h.library.coordinator.detach({ attachmentId: h.row.id, intent: 'detach-only', positionDecision: 'remove-current', ...expected(h.row) });
     expect(detach.status === 'error' && detach.error.code).toBe('ATTACHMENT_CONFLICT'); expect(await h.snapshot()).toEqual(before);
-    h.presentation.cancelConfirmation();
+    await h.presentation.cancelConfirmation();
   });
   it('rejects a detach request for a different category in the coordinator', async () => {
     const h = await occupied(), before = await h.snapshot();
@@ -449,7 +452,58 @@ describe('3.2 management through the existing coordinator (simulated storage, re
     const h = await occupied(); await h.presentation.replace(h.type); const html = markup(h.presentation.getSnapshot(), id), t = TRANSLATIONS[id].attachments;
     expect(html).toContain('<dialog'); expect(html).toContain('aria-modal="true"'); expect(html).toContain('aria-labelledby=');
     expect(html).toContain('aria-describedby='); expect(html).toContain(t.confirmReplace); expect(html).toContain(t.historyPreserved);
-    expect(html).toContain('autofocus='); expect(html).toContain('100dvh'); h.presentation.cancelConfirmation();
+    expect(html).toContain('autofocus='); expect(html).toContain('100dvh'); await h.presentation.cancelConfirmation();
+  });
+});
+describe('5.6 cancellable association attempts', () => {
+  function failOwned(h:Awaited<ReturnType<typeof setup>>,code:'INVALID_FILE'|'PERMISSION_REVOKED'|'INSUFFICIENT_SPACE'|'FILE_UNAVAILABLE') {
+    h.provider.importFile.mockImplementationOnce(async request => {
+      h.ops.set(request.operationId,{operationId:request.operationId,state:'RECOVERY_REQUIRED',type:request.type,format:request.format,
+        bytesProcessed:0,createdAt:1,updatedAt:1,ownerBookId:h.book.id,ownerBookUuid:h.book.uuid,errorCode:code});
+      return storageFailure(code);
+    });
+  }
+  it.each(['epub','pdf','mp3'] as const)('releases a failed %s and allows another selection, including after reload',async format=>{
+    const h=await setup();h.select(format);const type=format==='mp3'?'audiobook':'ebook';failOwned(h,'INVALID_FILE');
+    await h.presentation.add(type);
+    expect(h.presentation.getSnapshot().recoverable).toContain(type);expect(markup(h.presentation.getSnapshot())).toContain('Cancelar operação');
+    expect(markup(h.presentation.getSnapshot())).not.toContain('Rever operação pendente');
+    const reopened=h.reopen();await reopened.refresh();await reopened.cancelPending(type);await reopened.cancelPending(type);
+    expect(reopened.getSnapshot().pending).toEqual([]);expect(h.provider.cancelImportOperation).toHaveBeenCalledTimes(1);
+    const original=await new BookRepository(h.db).getById(h.book.id);await reopened.add(type);
+    expect(reopened.getSnapshot().feedback?.kind).toBe('success');expect(await new BookRepository(h.db).getById(h.book.id)).toEqual(original);
+  });
+  it.each(['PERMISSION_REVOKED','INSUFFICIENT_SPACE','FILE_UNAVAILABLE'] as const)('preserves both attachments and position when cancelling %s',async code=>{
+    const h=await occupied();h.select('mp3');await h.presentation.add('audiobook');h.select('epub');const before=await h.snapshot();
+    failOwned(h,code);await h.presentation.replace('ebook');await h.presentation.cancelPending('ebook');
+    expect(await h.snapshot()).toEqual(before);expect(h.provider.deleteManagedFile).not.toHaveBeenCalled();
+    await h.presentation.replace('ebook');expect(h.presentation.getSnapshot().confirmation?.kind).toBe('replace');await h.presentation.cancelConfirmation();
+    expect(h.presentation.getSnapshot().pending).toEqual([]);expect(await h.snapshot()).toEqual(before);
+  });
+  it('does not confirm a late successful callback from a cancelled copy',async()=>{
+    const h=await setup();const original=h.provider.importFile.getMockImplementation()!;let release!:()=>void,entered!:()=>void;
+    const gate=new Promise<void>(r=>{release=r;}),ready=new Promise<void>(r=>{entered=r;});
+    h.provider.importFile.mockImplementationOnce(async(request,context)=>{entered();await gate;return original(request,{...context,signal:undefined});});
+    const work=h.presentation.add('ebook');await ready;h.presentation.cancel();h.presentation.cancel();release();await work;
+    expect(await new BookAttachmentRepository(h.db).count()).toBe(0);expect([...h.ops.values()][0].state).toBe('DISCARDED');
+    expect(h.presentation.getSnapshot().busy).toBeUndefined();await h.presentation.add('ebook');expect(h.presentation.getSnapshot().feedback?.kind).toBe('success');
+  });
+  it('cancels a rolled back LINKING attempt without replaying it or changing the previous link',async()=>{
+    const db=new TransactionalSqliteTestDatabase(),h=await occupied('epub',db),before=await h.snapshot();differentNext(h);
+    await h.presentation.replace('ebook');const reset=failNextCommit(h);await h.presentation.confirm();reset();
+    expect(h.presentation.getSnapshot().pending).toContain('ebook');await h.presentation.cancelPending('ebook');
+    expect(await h.snapshot()).toEqual(before);expect(h.presentation.getSnapshot().pending).toEqual([]);await db.close();
+  });
+  it('reconciles a lost commit acknowledgement and preserves the already committed attachment',async()=>{
+    const h=await setup();h.provider.completeImportOperation.mockResolvedValueOnce(storageFailure('RECOVERY_REQUIRED'));
+    await h.presentation.add('ebook');const before=await new BookAttachmentRepository(h.db).getByBookId(h.book.id);
+    expect(h.presentation.getSnapshot().pending).toContain('ebook');await h.presentation.cancelPending('ebook');
+    expect(await new BookAttachmentRepository(h.db).getByBookId(h.book.id)).toEqual(before);
+    expect(h.provider.cancelImportOperation).not.toHaveBeenCalled();expect(h.presentation.getSnapshot().pending).toEqual([]);
+  });
+  it('does not replay failed source processing at startup',async()=>{
+    const h=await setup();failOwned(h,'INVALID_FILE');await h.presentation.add('ebook');await h.library.initialize();
+    expect(h.provider.recoverImport).not.toHaveBeenCalled();expect(h.presentation.getSnapshot().recoverable).toContain('ebook');
   });
 });
 describe('DEV capability gate', () => {

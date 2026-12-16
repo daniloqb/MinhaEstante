@@ -81,4 +81,26 @@ describe('5.1B durable tracking: real desktop SQLite; not native device validati
   expect((await new ReaderPositionRepository(db).getByAttachmentId((await new BookAttachmentRepository(db).getByBookId(1))[0].id))!.location).toBe(location.cfi);
   expect(await readTrackings(db)).toEqual([]);
  });
+ it('persists measured EPUB progress with CFI atomically and retains it while indexing again',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'minhaestante-56-tracking-'));folders.push(dir);const path=join(dir,'test.sqlite');
+  const{db,book,service}=await fixture(path);
+  const attachment=await new BookAttachmentRepository(db).create({bookId:1,type:'ebook',format:'epub',filename:'test.epub',sizeBytes:123,storageProvider:'saf_document',storageReference:'owned'});
+  const model=new EpubReading(db,()=> 'catalog-a',{catalogId:'catalog-a',bookId:1,bookUuid:book.uuid!});await model.load();
+  await service.start(book,'epub',attachment.id);
+  const cfi='epubcfi(/6/4!/4/2/1:25)';model.visit({cfi,chapter:'Chapter 2',percentage:42.5});await model.checkpoint();
+  const reopened=new TransactionalSqliteTestDatabase(path);dbs.push(reopened);
+  expect((await readTrackings(reopened))[0]).toMatchObject({currentValue:42.5,totalValue:100,chapter:'Chapter 2'});
+  expect((await new ReaderPositionRepository(reopened).getByAttachmentId(attachment.id))?.location).toBe(cfi);
+  model.visit({cfi,chapter:'Chapter 2',percentage:null});await model.checkpoint();
+  expect((await service.list())[0].currentValue).toBe(42.5);
+  // The existing tracking model follows visited position (PDF too), not a high-water mark.
+  model.visit({cfi:'epubcfi(/6/2!/4/2/1:5)',chapter:'Chapter 1',percentage:10});await model.checkpoint();
+  expect((await service.list())[0].currentValue).toBe(10);
+  db.failCommit=true;model.visit({cfi,chapter:'Chapter 2',percentage:90});await expect(model.checkpoint()).rejects.toThrow();db.failCommit=false;
+  expect((await service.list())[0].currentValue).toBe(10);
+  expect((await new ReaderPositionRepository(db).getByAttachmentId(attachment.id))?.location).toBe('epubcfi(/6/2!/4/2/1:5)');
+  expect((await new BookRepository(db).getById(1))?.status_leitura).toBe('quero_ler');
+  await service.stop((await service.list())[0].id);expect(await new ReadingSessionRepository(db).getHistoryByBookId(1)).toHaveLength(1);
+ });
+
 });
