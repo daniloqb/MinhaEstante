@@ -52,3 +52,10 @@ internal fun View.applyReaderSafeInsets() {
         insets
     }
 }
+
+/** Return from the app's reusable HTML form without dismissing/recreating the reader window. */
+internal fun android.app.Dialog.resumeAfterEntry(appWebView: View) {
+    val input = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+    input?.hideSoftInputFromWindow(appWebView.windowToken, 0)
+    show()
+}

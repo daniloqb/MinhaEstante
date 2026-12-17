@@ -3,6 +3,7 @@ import { DatabaseService } from '../database/databaseService';
 import type { IDatabaseService } from '../database/types';
 import { PersonalEntryRepository } from '../database/personalEntryRepository';
 import { EntryBookRepository } from '../database/entryBookRepository';
+import { BookRepository } from '../database/bookRepository';
 import { EntryLinkRepository } from '../database/entryLinkRepository';
 import { requireJourney, validDate, validUuid } from './validation';
 
@@ -31,11 +32,15 @@ export class PersonalEntryService {
     return structuredClone(entry);
   }
   /** Explicit form save: content and manual book selection commit or roll back together. */
-  async saveWithBooks(uuid: string | null, input: CreatePersonalEntry, bookUuids: readonly string[], primaryBookUuid: string | null): Promise<PersonalEntry> {
+  async saveWithBooks(uuid: string | null, input: CreatePersonalEntry, bookUuids: readonly string[], primaryBookUuid: string | null, origin?: { bookId: number; bookUuid: string }): Promise<PersonalEntry> {
     requireJourney(Object.keys(input).every(key => ['type','body','isFavorite','tags','openQuestion','homeEligible','sourceAttribution','readingAnchor'].includes(key)));
     requireJourney(new Set(bookUuids).size === bookUuids.length && (primaryBookUuid === null || bookUuids.includes(primaryBookUuid)), 'INVALID_REFERENCE');
     if (uuid !== null) requireJourney(validUuid(uuid));
     return this.write(async tx => {
+      if (origin) {
+        requireJourney((await new BookRepository(tx).getById(origin.bookId))?.uuid === origin.bookUuid, 'INVALID_REFERENCE');
+        if (input.readingAnchor) requireJourney(primaryBookUuid === origin.bookUuid && bookUuids.includes(origin.bookUuid), 'INVALID_REFERENCE');
+      }
       const entry = uuid === null ? await this.createIn(tx, input, bookUuids) : await this.updateIn(tx, uuid, input);
       const books = new EntryBookRepository(tx);
       if (uuid !== null) {
@@ -48,6 +53,18 @@ export class PersonalEntryService {
         }
       }
       await books.makePrimary(entry.uuid, primaryBookUuid);
+      return entry;
+    });
+  }
+  /** A derived reflection and its directed inspiration link are one atomic operation. */
+  async createInspiredReflection(targetUuid: string, input: CreatePersonalEntry, bookUuids: readonly string[] = [], primaryBookUuid: string | null = null): Promise<PersonalEntry> {
+    requireJourney(validUuid(targetUuid) && input.type === 'reflection');
+    requireJourney(new Set(bookUuids).size === bookUuids.length && (primaryBookUuid === null || bookUuids.includes(primaryBookUuid)), 'INVALID_REFERENCE');
+    return this.write(async tx => {
+      requireJourney(await new PersonalEntryRepository(tx).get(targetUuid), 'ENTRY_NOT_FOUND');
+      const entry = await this.createIn(tx, input, bookUuids);
+      await new EntryBookRepository(tx).makePrimary(entry.uuid, primaryBookUuid);
+      await new EntryLinkRepository(tx).insert({ uuid:crypto.randomUUID(), sourceUuid:entry.uuid, targetUuid, relation:'inspired_by', createdAt:Date.now() });
       return entry;
     });
   }

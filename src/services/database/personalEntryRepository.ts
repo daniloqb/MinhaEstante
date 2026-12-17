@@ -31,11 +31,10 @@ export class PersonalEntryRepository {
     }
     if (filter.from !== undefined) { where.push('created_at >= ?'); values.push(filter.from); }
     if (filter.to !== undefined) { where.push('created_at <= ?'); values.push(filter.to); }
-    let entries = (await this.db.query<DbPersonalEntryRow>(`SELECT * FROM personal_entries${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, uuid;`, values)).map(entryFromRow);
     if (filter.bookUuid !== undefined) {
-      const links = await this.db.query<{entry_uuid:string}>('SELECT * FROM entry_books WHERE book_uuid = ?;', [filter.bookUuid]);
-      const ids = new Set(links.map(r => r.entry_uuid)); entries = entries.filter(e => ids.has(e.uuid));
+      where.push('uuid IN (SELECT entry_uuid FROM entry_books WHERE book_uuid = ?)'); values.push(filter.bookUuid);
     }
+    const entries = (await this.db.query<DbPersonalEntryRow>(`SELECT * FROM personal_entries${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, uuid;`, values)).map(entryFromRow);
     const query = filter.query?.normalize('NFC').toLocaleLowerCase('pt-BR');
     return entries.filter(e => (filter.author === undefined || e.sourceAttribution?.author === filter.author) && (filter.tag === undefined || e.tags.includes(filter.tag)) && (!query || e.body.normalize('NFC').toLocaleLowerCase('pt-BR').includes(query)));
   }

@@ -1,3 +1,5 @@
+import {QuoteOfDayCard} from '../components/home/QuoteOfDayCard';
+import {activeCatalogId} from '../services/library/activeCatalog';
 import {DailyDiscoveryFeed} from '../features/home-feed/DailyDiscoveryFeed';
 import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -29,6 +31,7 @@ export interface LandingHomeScreenProps {
   onSelectExternalBook: (book: SearchResultBook) => void;
   onNavigateToSearch: (initialQuery?: string, context?: DiscoveryNavigationContext) => void;
   onOpenManualRegister: () => void;
+  onOpenQuotes?: () => void;
 }
 
 const CANONICAL_SECTION_ORDER: Record<string, number> = {
@@ -59,10 +62,12 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
   onSelectExternalBook,
   onNavigateToSearch,
   onOpenManualRegister,
+  onOpenQuotes,
 }) => {
   const [preferences, setPreferences] = useState<ReadingPreferences>(() =>
     ReadingPreferencesService.getPreferences()
   );
+  const [quoteRevision, setQuoteRevision] = useState(0);
   const [readingIds,setReadingIds]=useState<number[]>([]);
   const [sections, setSections] = useState<HomeBookSection[]>(() =>
     sortSections([...HomeFeedService.getLocalSections(books),...DailyDiscoveryFeed.cached(books,preferences)])
@@ -179,6 +184,7 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
 
   // Revalidação inteligente se o app voltar de segundo plano ou ficar online após período ocioso
   const revalidateIfStale = useCallback(() => {
+    setQuoteRevision(value => value + 1);
     const elapsed = Date.now() - lastFetchTimeRef.current;
     // Se passaram mais de 10 minutos desde o último carregamento
     if (elapsed > 10 * 60 * 1000) {
@@ -291,7 +297,7 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
           palette={palette}
           onNavigateToSearch={() => onNavigateToSearch()}
           onOpenPreferences={() => setIsPreferencesModalOpen(true)}
-          onRefresh={() => fetchFeedProgressive(true)}
+          onRefresh={() => { setQuoteRevision(value => value + 1); void fetchFeedProgressive(true); }}
           isRefreshing={isRefreshing}
           lastUpdated={lastUpdated}
           isCached={isCached}
@@ -306,6 +312,9 @@ export const LandingHomeScreen: React.FC<LandingHomeScreenProps> = ({
           onOpenShelf={onOpenShelfWithStatus}
           onOpenLoans={() => onNavigateToTab('EMPRESTADOS')}
         />
+
+        <QuoteOfDayCard palette={palette} books={books} catalogId={activeCatalogId()} refreshRevision={quoteRevision}
+          onOpenQuotes={onOpenQuotes ?? (() => onNavigateToTab('ESTATISTICAS'))} onOpenBook={onSelectLocalBook} />
 
         {/* Onboarding Opcional de Preferências */}
         {!preferences.hasCompletedOnboarding && !onboardingDismissed && (

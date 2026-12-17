@@ -5,6 +5,7 @@ import type { WoodPalette } from '../../theme/woodTheme';
 import { useI18n } from '../../i18n/I18nContext';
 import { JourneyError, validateEntry } from '../../services/journey/validation';
 import { LibraryManagementConfirm } from '../LibraryManagementConfirm';
+import { formatEntryAnchor, type EntryContext } from '../../services/journey/context';
 import { JourneyDialog } from './JourneyDialog';
 
 export const ENTRY_TYPES: PersonalEntryType[] = ['note', 'quote', 'reflection', 'free'];
@@ -12,18 +13,22 @@ const ANCHOR_TYPES: ReadingAnchor['type'][] = ['physical_page', 'pdf_page', 'cha
 interface Props {
   palette: WoodPalette; books: Book[]; entry: PersonalEntry | null; links: EntryBookLink[]; defaultType: PersonalEntryType;
   onSave: (input: CreatePersonalEntry, bookUuids: string[], primary: string | null) => Promise<void>;
-  onCancel: () => void;
+  onCancel: () => void; initialContext?: EntryContext;
+  initialBookUuids?: string[]; initialPrimary?: string | null; allowedTypes?: PersonalEntryType[]; notice?: string;
 }
 
-export function PersonalEntryForm({ palette, books, entry, links, defaultType, onSave, onCancel }: Props) {
+export function PersonalEntryForm({ palette, books, entry, links, defaultType, onSave, onCancel, initialContext, initialBookUuids = [], initialPrimary = null, allowedTypes = ENTRY_TYPES, notice }: Props) {
   const { t } = useI18n(), j = t.journey;
+  const initialAnchor = entry?.readingAnchor ?? initialContext?.readingAnchor ?? null;
+  const origin = initialContext?.bookUuid ?? (entry?.readingAnchor ? links.find(link => link.isPrimary)?.bookUuid : undefined);
   const [draft, setDraft] = useState(() => ({
     type: entry?.type ?? defaultType, body: entry?.body ?? '', tags: entry?.tags.join(', ') ?? '',
     isFavorite: entry?.isFavorite ?? false, openQuestion: entry?.openQuestion ?? false, homeEligible: entry?.homeEligible ?? false,
     author: entry?.sourceAttribution?.author ?? '', work: entry?.sourceAttribution?.work ?? '',
-    anchorType: entry?.readingAnchor?.type ?? '', anchorValue: String(entry?.readingAnchor?.value ?? ''), chapter: entry?.readingAnchor?.chapter ?? '',
-    bookUuids: links.map(link => link.bookUuid), primary: links.find(link => link.isPrimary)?.bookUuid ?? '',
+    anchorType: initialAnchor?.type ?? '', anchorValue: String(initialAnchor?.value ?? ''), chapter: initialAnchor?.chapter ?? '',
+    bookUuids: entry ? links.map(link => link.bookUuid) : initialContext ? [initialContext.bookUuid] : initialBookUuids, primary: links.find(link => link.isPrimary)?.bookUuid ?? initialContext?.bookUuid ?? initialPrimary ?? '',
   }));
+  const anchoredPrimary = draft.anchorType ? (origin ?? draft.primary) : '';
   const initial = useRef(JSON.stringify(draft));
   const dirty = JSON.stringify(draft) !== initial.current;
   const [bookQuery, setBookQuery] = useState('');
@@ -80,11 +85,14 @@ export function PersonalEntryForm({ palette, books, entry, links, defaultType, o
     } finally { savingRef.current = false; setSaving(false); }
   };
   return <JourneyDialog palette={palette} title={entry ? j.editEntry : j.newEntry} onCancel={requestClose}>
+    {notice && <p className="text-sm mb-4">{notice}</p>}
+    {initialContext && initialContext.source !== 'book' && !initialAnchor && <p className="text-sm mb-4">{j.locationUnavailable}</p>}
+    {initialAnchor && <p className="text-sm mb-4 break-words">{formatEntryAnchor(initialAnchor, j)}</p>}
     <form onSubmit={event => { event.preventDefault(); void submit(); }} className="flex flex-col gap-4">
       <fieldset disabled={saving} className="flex flex-col gap-4 min-w-0">
         <label className="flex flex-col gap-1 text-sm font-semibold">{j.type}
-          <select value={draft.type} onChange={event => patch({ type: event.target.value as PersonalEntryType, homeEligible: false, openQuestion: false })} className={inputClass} style={inputStyle}>
-            {ENTRY_TYPES.map(type => <option key={type} value={type}>{j[type]}</option>)}
+          <select disabled={allowedTypes.length === 1} value={draft.type} onChange={event => patch({ type: event.target.value as PersonalEntryType, homeEligible: false, openQuestion: false })} className={inputClass} style={inputStyle}>
+            {allowedTypes.map(type => <option key={type} value={type}>{j[type]}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm font-semibold">{draft.type === 'quote' ? j.quoteBody : j.body}
@@ -104,7 +112,7 @@ export function PersonalEntryForm({ palette, books, entry, links, defaultType, o
           <legend className="text-sm px-1">{j.books}</legend>
           {draft.bookUuids.map(uuid => <div key={uuid} className="flex gap-2 items-center justify-between text-sm">
             <span className="min-w-0 break-words">{books.find(book => book.uuid === uuid)?.titulo ?? uuid}</span>
-            <button type="button" aria-label={`${j.removeBook}: ${books.find(book => book.uuid === uuid)?.titulo ?? uuid}`} className="min-h-11 min-w-11 border rounded-lg shrink-0" onClick={() => patch({ bookUuids: draft.bookUuids.filter(id => id !== uuid), primary: draft.primary === uuid ? '' : draft.primary })}>×</button>
+            <button type="button" disabled={Boolean(anchoredPrimary && uuid === anchoredPrimary)} aria-label={`${j.removeBook}: ${books.find(book => book.uuid === uuid)?.titulo ?? uuid}`} className="min-h-11 min-w-11 border rounded-lg shrink-0" onClick={() => patch({ bookUuids: draft.bookUuids.filter(id => id !== uuid), primary: draft.primary === uuid ? '' : draft.primary })}>×</button>
           </div>)}
           <button type="button" className="min-h-11 text-left underline" onClick={() => setShowBooks(previous => !previous)} aria-expanded={showBooks}>{j.bookSearch}</button>
           {showBooks && <>
@@ -118,18 +126,19 @@ export function PersonalEntryForm({ palette, books, entry, links, defaultType, o
             </div>
           </>}
           {draft.bookUuids.length > 0 && <label className="flex flex-col gap-1 text-sm">{j.primary}
-            <select value={draft.primary} onChange={event => patch({ primary: event.target.value })} className={inputClass} style={inputStyle}>
+            <select disabled={Boolean(anchoredPrimary)} value={draft.primary} onChange={event => patch({ primary: event.target.value })} className={inputClass} style={inputStyle}>
               <option value="">{j.noPrimary}</option>
               {draft.bookUuids.map(uuid => <option key={uuid} value={uuid}>{books.find(book => book.uuid === uuid)?.titulo ?? uuid}</option>)}
             </select>
           </label>}
         </fieldset>
         <label className="flex flex-col gap-1 text-sm">{j.location}
-          <select value={draft.anchorType} onChange={event => patch({ anchorType: event.target.value })} className={inputClass} style={inputStyle}>
+          <select value={draft.anchorType} onChange={event => patch({ anchorType: event.target.value, ...(event.target.value && origin ? { primary: origin, bookUuids: [...new Set([...draft.bookUuids, origin])] } : {}) })} className={inputClass} style={inputStyle}>
             <option value="">{j.none}</option>{ANCHOR_TYPES.map(type => <option key={type} value={type}>{j[type]}</option>)}
           </select>
         </label>
         {draft.anchorType && <>
+          <p className="text-sm">{j.anchorCaution}{draft.primary ? ` · ${books.find(book => book.uuid === draft.primary)?.titulo ?? ''}` : ''}</p>
           <label className="flex flex-col gap-1 text-sm">{j.locationValue}<input value={draft.anchorValue} onChange={event => patch({ anchorValue: event.target.value })} inputMode={['physical_page', 'pdf_page', 'audio_seconds'].includes(draft.anchorType) ? 'decimal' : 'text'} className={inputClass} style={inputStyle} /></label>
           <label className="flex flex-col gap-1 text-sm">{j.chapter}<input value={draft.chapter} onChange={event => patch({ chapter: event.target.value })} className={inputClass} style={inputStyle} /></label>
         </>}

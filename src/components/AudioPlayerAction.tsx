@@ -1,3 +1,5 @@
+import {useContextualEntry} from './journey/ContextualEntryProvider';
+import {captureAudioAnnotation} from '../services/reader/annotations';
 import {useEffect,useRef,useState} from 'react';
 import {App} from '@capacitor/app';
 import type {Book} from '../types/book';
@@ -13,7 +15,7 @@ import {AudioPlayerView} from './AudioPlayerView';
 import {Headphones} from 'lucide-react';
 export interface AudioPlayerProps {book?:Book;palette:WoodPalette;revision?:number;autoOpen?:boolean;onClosed?:()=>void}
 export default function AudioPlayerAction({book,palette,revision=0,autoOpen=false,onClosed}:AudioPlayerProps){
- const{locale}=useI18n(),t=audioMessages(locale);
+ const{locale}=useI18n(),journey=useContextualEntry(),t=audioMessages(locale);
  const[enabled,setEnabled]=useState<boolean>(),[attachment,setAttachment]=useState<string>(),[state,setState]=useState<AudioState>({active:false});
  const[visible,setVisible]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[drag,setDrag]=useState<number>();
  const dialog=useRef<HTMLDialogElement>(null),alive=useRef(true),automatic=useRef(false),inFlight=useRef(false),confirmed=useRef(0);
@@ -34,6 +36,13 @@ export default function AudioPlayerAction({book,palette,revision=0,autoOpen=fals
  async function command(action:Parameters<AudioBridge['control']>[0]['action'],value?:number){if(!state.attachmentId||!state.catalogId||inFlight.current)return false;inFlight.current=true;setBusy(true);setError('');
   try{const next=await Audiobook.control({catalogId:state.catalogId,attachmentId:state.attachmentId,action,...(value===undefined?{}:{value})});if(alive.current)setState(next);changed();return true;}
   catch(e){if(alive.current)setError(message(String(e)));return false;}finally{inFlight.current=false;if(alive.current)setBusy(false);}}
+ async function annotate(){
+  if(!journey||!book?.uuid||!attachment||inFlight.current)return;
+  inFlight.current=true;setBusy(true);setError('');
+  try{const catalogId=activeCatalogId();const anchor=await captureAudioAnnotation(Audiobook,{catalogId,bookId:book.id,bookUuid:book.uuid,attachmentId:attachment},activeCatalogId);
+   await journey.createEntry({catalogId,bookId:book.id,bookUuid:book.uuid,source:'audio',readingAnchor:anchor});
+  }catch{if(alive.current)setError(t.unavailable);}finally{inFlight.current=false;if(alive.current)setBusy(false);}
+ }
  async function close(){if(busy)return;if(state.active&&!await command('checkpoint'))return;setVisible(false);onClosed?.();changed();}
  useEffect(()=>{if(autoOpen&&enabled&&attachment&&!automatic.current){automatic.current=true;void open();}},[autoOpen,enabled,attachment]);
  if(!book||!attachment)return null;
@@ -41,7 +50,7 @@ export default function AudioPlayerAction({book,palette,revision=0,autoOpen=fals
  return <div className="space-y-2"><BookActionButton palette={palette} disabled={!enabled||busy} onClick={()=>void open()}><Headphones size={20}/>{busy||enabled===undefined?t.loading:t.open}</BookActionButton>{enabled===false&&<p>{t.unavailable}</p>}{error&&!visible&&<p role="alert">{error}</p>}
  {visible&&<dialog ref={dialog} aria-label={t.open} onCancel={event=>{event.preventDefault();void close();}} className="m-auto rounded-xl p-5 w-[min(94vw,34rem)] max-h-[90vh] overflow-auto backdrop:bg-black/70" style={{backgroundColor:palette.paperSurface,color:palette.textOnPaper}}>
   <AudioPlayerView book={book} palette={palette} locale={locale} state={state} busy={busy} progress={progress} error={error||(state.error?message(state.error):'')}
-   onDrag={setDrag} onSeek={value=>{if(drag!==undefined){setDrag(undefined);void command('seek',value);}}} command={command} onClose={()=>void close()}
+   onAnnotate={journey?()=>void annotate():undefined} onDrag={setDrag} onSeek={value=>{if(drag!==undefined){setDrag(undefined);void command('seek',value);}}} command={command} onClose={()=>void close()}
    onStop={()=>void command('stop').then(ok=>{if(ok){setVisible(false);onClosed?.();}})}/>
 
  </dialog>}</div>;

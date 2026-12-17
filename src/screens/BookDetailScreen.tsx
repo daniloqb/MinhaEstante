@@ -1,3 +1,4 @@
+import {BookEntriesSection} from '../components/journey/BookEntriesSection';
 import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
 import {LibraryReadingHistoryGate} from '../components/LibraryReadingHistoryGate';
 import React, { useState, useEffect } from 'react';
@@ -52,6 +53,7 @@ interface BookDetailScreenProps {
   onUpdateBook?: (book: Book) => void;
   onOpenLoanModal?: (book: Book) => void;
   onReturnBook?: (book: Book) => void;
+  onSelectRelatedBook?: (book: Book) => void;
 }
 
 export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
@@ -65,6 +67,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
   onUpdateBook,
   onOpenLoanModal,
   onReturnBook,
+  onSelectRelatedBook,
 }) => {
   const [isDescExpanded, setIsDescExpanded] = useState(false);
   const [readingRevision,setReadingRevision]=useState(0);
@@ -699,6 +702,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
         </div>
 
         <ReadingFeatureGate mode="detail" book={book} palette={palette} revision={readingRevision} onChanged={()=>setReadingRevision(n=>n+1)} />
+        <BookEntriesSection key={`entries:${book.id}:${book.uuid}`} book={book} palette={palette} onOpenBook={onSelectRelatedBook} />
         <LibraryReadingHistoryGate key={`history:${book.id}:${readingRevision}`} bookId={book.id} palette={palette} />
         <DigitalAttachmentsGate key={`${book.id}:${book.uuid}`} book={book} palette={palette} onChanged={()=>setReadingRevision(n=>n+1)} />
 

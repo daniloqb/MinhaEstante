@@ -35,9 +35,18 @@ export class PersonalEntryMemoryTables {
   private predicate(sql: string, params: any[]) {
     const where = sql.match(/\bWHERE ([\s\S]+?)(?: ORDER BY| LIMIT|;|$)/i)?.[1];
     if (!where) { requireJourney(params.length === 0); return (_row: any) => true; }
-    const clauses = where.split(/\s+AND\s+/i).map(c => c.trim().match(/^(\w+)\s*(=|>=|<=|>)\s*\?$/));
+    // Same indexed book predicate as native SQLite, within the existing Web CAS snapshot.
+    const bookClause = 'uuid IN (SELECT entry_uuid FROM entry_books WHERE book_uuid = ?)';
+    const parts = where.split(/\s+AND\s+/i);
+    const bookIndex = parts.findIndex(c => c.trim() === bookClause);
+    let bookIds: Set<string> | undefined;
+    if (bookIndex !== -1) {
+      bookIds = new Set([...this.rows.entry_books.values()].filter(row => row.book_uuid === params[bookIndex]).map(row => row.entry_uuid));
+      parts.splice(bookIndex, 1); params = params.filter((_,i) => i !== bookIndex);
+    }
+    const clauses = parts.map(c => c.trim().match(/^(\w+)\s*(=|>=|<=|>)\s*\?$/));
     requireJourney(clauses.every(Boolean) && clauses.length === params.length);
-    return (row: any) => clauses.every((c,i) => c![2] === '=' ? row[c![1]] === params[i] : c![2] === '>=' ? row[c![1]] >= params[i] : c![2] === '>' ? row[c![1]] > params[i] : row[c![1]] <= params[i]);
+    return (row: any) => (!bookIds || bookIds.has(row.uuid)) && clauses.every((c,i) => c![2] === '=' ? row[c![1]] === params[i] : c![2] === '>=' ? row[c![1]] >= params[i] : c![2] === '>' ? row[c![1]] > params[i] : row[c![1]] <= params[i]);
   }
   query(sql: string, params: any[]): any[] | undefined {
     if (!/^SELECT /i.test(sql)) return;

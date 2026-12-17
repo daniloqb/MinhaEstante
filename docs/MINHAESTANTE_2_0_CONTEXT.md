@@ -1,5 +1,23 @@
 # MinhaEstante — contexto de continuidade para agentes de programação
 
+## Continuidade 2.1.6 — estabilização — 17/12/2026
+
+As fases locais 2.1.3–2.1.5 e a preparação 2.1.6 estão no workspace, sem commit.
+O relatório registra homologação instalada em **34 / 2.1**. Nesta retomada,
+65 testes dirigidos da Jornada, TypeScript e bundles Web/homologação/EPUB passaram.
+Após autorização explícita adicional, gerado e atualizado **somente o pacote de
+testes** `com.booknookapp.homolog.test`. O runner corrigido passou no Xiaomi:
+**três testes nativos aprovados**, incluindo CRUD dos quatro tipos, Unicode,
+rollback pela bridge Capacitor, rascunho após erro, reflexão inspirada, citação
+autorizada na Home, reabertura, integridade e isolamento entre bibliotecas.
+Duas bibliotecas sintéticas criadas e conservadas; seleção inicial restaurada.
+Hashes e metadados dos APKs principal e homologação idênticos antes/depois,
+sem novo APK do aplicativo, AAB, versão, limpeza ou acesso direto a textos pessoais.
+O bloqueio anterior de empacotamento foi resolvido pela autorização do usuário.
+Leitores contextuais, SAF v4 e os demais cenários manuais continuam pendentes;
+não declarar homologação integral 2.1.6.
+[Resultados, ajuste e pendências 2.1.6](MINHAESTANTE_2_1_6_ESTABILIZACAO.md#continuação-física--17122026).
+
 ## Continuidade 2.1.1A — Backup escalável — 16/12/2026
 
 Nesta branch de desenvolvimento, a fundação 2.1.1 usa SQLite v3 e a nova exportação

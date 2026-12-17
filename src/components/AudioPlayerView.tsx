@@ -1,4 +1,5 @@
-import {Pause,Play,RotateCcw,RotateCw,Headphones} from 'lucide-react';
+import {JOURNEY_TRANSLATIONS} from '../i18n/journey';
+import {Pause,Play,RotateCcw,RotateCw,Headphones,NotebookPen} from 'lucide-react';
 import type {Book} from '../types/book';
 import type {WoodPalette} from '../theme/woodTheme';
 import type {LocaleId} from '../i18n/types';
@@ -8,9 +9,9 @@ import {audioMessages} from '../services/reader/audioMessages';
 import {BookCoverView} from './BookCoverView';
 
 type Command=(action:Parameters<AudioBridge['control']>[0]['action'],value?:number)=>unknown;
-export function AudioPlayerView({book,palette,locale,state,busy,progress,error,onDrag,onSeek,command,onClose,onStop}:{
+export function AudioPlayerView({book,palette,locale,state,busy,progress,error,onDrag,onSeek,command,onClose,onStop,onAnnotate}:{
  book:Book;palette:WoodPalette;locale:LocaleId;state:AudioState;busy:boolean;progress:number;error:string;
- onDrag:(value:number|undefined)=>void;onSeek:(value:number)=>void;command:Command;onClose:()=>void;onStop:()=>void;
+ onDrag:(value:number|undefined)=>void;onSeek:(value:number)=>void;command:Command;onClose:()=>void;onStop:()=>void;onAnnotate?:()=>void;
 }) {
  const t=audioMessages(locale);
  const button='min-h-11 rounded-lg px-3 py-2 border text-sm font-semibold disabled:opacity-50';
@@ -36,6 +37,7 @@ export function AudioPlayerView({book,palette,locale,state,busy,progress,error,o
     <label className="min-w-0">{t.sleep}<select className="block w-full min-h-11 mt-1 border rounded-lg p-2 text-sm" style={{backgroundColor:palette.paperSurface}} disabled={busy} value={state.sleepMinutes?Math.min(...[15,30,45,60].filter(v=>v>=state.sleepMinutes!)):0} onChange={e=>command('sleep',Number(e.target.value))}>{[0,15,30,45,60].map(v=><option key={v} value={v}>{v?`${v} min`:t.off}</option>)}</select></label>
    </div>
   </section>
+  {onAnnotate&&<button className={`${button} flex items-center justify-center gap-2 mt-4 w-full`} disabled={busy||!state.active} onClick={onAnnotate}><NotebookPen size={18}/>{JOURNEY_TRANSLATIONS[locale].addAnnotation}</button>}
   {!!state.chapters?.length&&<details className="mt-4"><summary className="min-h-11 py-3 cursor-pointer font-semibold text-sm">{t.chapters}</summary><ul>{state.chapters.map(ch=><li key={ch.start}><button className={`${button} w-full text-left my-1`} disabled={busy} onClick={()=>command('seek',ch.start)}>{ch.title||formatAudioTime(ch.start)} · {formatAudioTime(ch.start)}</button></li>)}</ul></details>}
   {error&&<p role="alert" className="my-3">{error}</p>}
   <footer className="flex flex-col gap-2 mt-4"><button className={button} disabled={busy} onClick={onClose}>{t.close}</button><button className={`${button} border-transparent opacity-80`} disabled={busy||!state.active} onClick={onStop}>{t.stop}</button></footer>

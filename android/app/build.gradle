@@ -9,8 +9,8 @@ android {
         applicationId "com.booknookapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 33
-        versionName "2.0-33"
+        versionCode 34
+        versionName "2.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField 'boolean', 'BACKUP_ENABLED', 'false'
         buildConfigField 'boolean', 'AUDIOBOOK_ENABLED', 'false'

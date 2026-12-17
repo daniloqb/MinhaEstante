@@ -1,5 +1,22 @@
 # MinhaEstante 2.0 — Fundação de Dados e Armazenamento Digital
 
+## Adendo atual — Minha Jornada 2.1.6 — 17/12/2026
+
+As interfaces locais 2.1.3–2.1.5 reutilizam o domínio pessoal SQLite v3/Web CAS:
+captura contextual explícita nos leitores, citação diária autorizada por catálogo
+e navegação por conexões direcionais. A estabilização aplica o filtro de livro na
+consulta SQL antes de devolver corpos e consulta as conexões pelos dois extremos
+indexados; o intérprete Web conserva o mesmo predicado no snapshot existente.
+Não há novo DDL, conexão de escrita, formato de backup ou estado implícito de leitura.
+Após autorização para atualizar somente o pacote instrumental, três testes
+passaram no aparelho: CRUD pessoal e rollback da reflexão/conexão pela bridge
+Capacitor real, persistência após recriar Activity, isolamento em duas bibliotecas
+sintéticas e os testes de áudio/SQLite/descritores. O runner inicia a Activity
+via shell e observa seu ciclo; a mudança é restrita ao source set de testes.
+Não houve alteração dos APKs principal/homologação. Recriar Activity não é ensaio
+de morte do processo; concorrência/migração pela bridge, leitores contextuais
+e SAF v4 continuam pendentes. [Evidências e limites 2.1.6](MINHAESTANTE_2_1_6_ESTABILIZACAO.md).
+
 ## Adendo atual — Minha Jornada 2.1.1A — 16/12/2026
 
 A fundação pessoal permanece no esquema SQLite v3, sem migração nesta correção.

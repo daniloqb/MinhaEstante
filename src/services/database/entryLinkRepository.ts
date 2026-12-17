@@ -7,8 +7,12 @@ export function entryLinkFromRow(r: DbEntryLinkRow): EntryLink {
 export class EntryLinkRepository {
   constructor(private readonly db: IDatabaseService) {}
   async list(entryUuid?: string): Promise<EntryLink[]> {
-    const links = (await this.db.query<DbEntryLinkRow>('SELECT * FROM entry_links ORDER BY uuid;')).map(entryLinkFromRow);
-    return entryUuid === undefined ? links : links.filter(l => l.sourceUuid === entryUuid || l.targetUuid === entryUuid);
+    if (entryUuid === undefined) return (await this.db.query<DbEntryLinkRow>('SELECT * FROM entry_links ORDER BY uuid;')).map(entryLinkFromRow);
+    // Both endpoint indexes are used; only the selected idea's edges cross the native bridge.
+    const outgoing = await this.db.query<DbEntryLinkRow>('SELECT * FROM entry_links WHERE source_uuid = ? ORDER BY uuid;', [entryUuid]);
+    const incoming = await this.db.query<DbEntryLinkRow>('SELECT * FROM entry_links WHERE target_uuid = ? ORDER BY uuid;', [entryUuid]);
+    return [...new Map([...outgoing, ...incoming].map(row => [row.uuid, row])).values()]
+      .sort((a,b) => a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0).map(entryLinkFromRow);
   }
   async insert(link: EntryLink): Promise<void> {
     requireJourney(validUuid(link.uuid) && validUuid(link.sourceUuid) && validUuid(link.targetUuid) && validDate(link.createdAt) && ['inspired_by','related'].includes(link.relation));

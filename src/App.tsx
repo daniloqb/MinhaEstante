@@ -41,6 +41,7 @@ import { LoansScreen } from './screens/LoansScreen';
 import { BookDetailScreen } from './screens/BookDetailScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { ManualBookScreen } from './screens/ManualBookScreen';
+import { ContextualEntryProvider } from './components/journey/ContextualEntryProvider';
 import { JourneyScreen } from './screens/JourneyScreen';
 import { activeCatalogId } from './services/library/activeCatalog';
 import { SettingsBackupScreen } from './screens/SettingsBackupScreen';
@@ -59,7 +60,20 @@ export const App: React.FC = () => {
 
   // Navigation State
   const [currentTab, setCurrentTab] = useState<MainTab>('INICIO');
+  const [journeyInitialArea, setJourneyInitialArea] = useState<'diary' | 'quotes'>('diary');
   const [selectedBookDetail, setSelectedBookDetail] = useState<Book | null>(null);
+  const relatedBookStack = React.useRef<Book[]>([]);
+  const bookCatalogRef = React.useRef(books); bookCatalogRef.current = books;
+  const handleBookBack = useCallback(() => {
+    let previous = relatedBookStack.current.pop();
+    while (previous) {
+      const identity = previous;
+      const current = bookCatalogRef.current.find(book => book.id === identity.id && book.uuid === identity.uuid);
+      if (current) { setSelectedBookDetail(current); return; }
+      previous = relatedBookStack.current.pop();
+    }
+    setSelectedBookDetail(null);
+  }, []);
   const [isManualRegisterOpen, setIsManualRegisterOpen] = useState(false);
 
   // Modals & Sheets
@@ -183,7 +197,7 @@ export const App: React.FC = () => {
 
     // 2. Fechar Telas Sobrepostas (Detalhes e Cadastro Manual)
     if (s.selectedBookDetail) {
-      setSelectedBookDetail(null);
+      handleBookBack();
       return true;
     }
     if (s.isManualRegisterOpen) {
@@ -244,10 +258,18 @@ export const App: React.FC = () => {
   }, [handleNativeBack]);
 
   const handleOpenBookDetail = useCallback((book: Book) => {
+    relatedBookStack.current = [];
     detailShelfScroll.current = currentTab === 'ESTANTE' ? window.scrollY : null;
     setSelectedBookDetail(book);
     pushNavState('detail');
   }, [pushNavState, currentTab]);
+
+  const handleOpenRelatedBook = useCallback((book: Book) => {
+    if (selectedBookDetail && selectedBookDetail.id !== book.id) {
+      relatedBookStack.current = [...relatedBookStack.current, selectedBookDetail].slice(-32);
+    }
+    setSelectedBookDetail(book); pushNavState('detail');
+  }, [selectedBookDetail, pushNavState]);
 
   const handleOpenManualRegister = useCallback(() => {
     setIsManualRegisterOpen(true);
@@ -798,6 +820,7 @@ export const App: React.FC = () => {
 
   const handleBottomTabChange = useCallback((tab: MainTab) => {
     if (tab === currentTab) return;
+    if (tab === 'ESTATISTICAS') setJourneyInitialArea('diary');
     if (tab === 'ESTANTE') {
       tabStackRef.current = ['ESTANTE'];
       setCurrentTab('ESTANTE');
@@ -874,7 +897,7 @@ export const App: React.FC = () => {
   const clearFilters = () => updateShelfPresentation({...defaultShelfPresentation(statusTab), viewMode});
 
   return (
-    <WoodBackground palette={palette} className="relative">
+    <ContextualEntryProvider key={activeCatalogId()} palette={palette} books={books}><WoodBackground palette={palette} className="relative">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-sm sm:max-w-md w-[90%] pointer-events-none animate-in fade-in slide-in-from-top-4 duration-300">
@@ -995,7 +1018,8 @@ export const App: React.FC = () => {
         <BookDetailScreen
           palette={palette}
           book={selectedBookDetail}
-          onBack={() => closeOverlayOrBack(() => setSelectedBookDetail(null))}
+          onSelectRelatedBook={handleOpenRelatedBook}
+          onBack={() => closeOverlayOrBack(handleBookBack)}
           onEdit={() => handleOpenEditModal(selectedBookDetail)}
           onDelete={() => handleDeleteBook(selectedBookDetail)}
           onTogglePosse={() => handleTogglePosse(selectedBookDetail)}
@@ -1029,6 +1053,7 @@ export const App: React.FC = () => {
               palette={palette}
               books={books}
               onNavigateToTab={handleBottomTabChange}
+              onOpenQuotes={() => { handleBottomTabChange('ESTATISTICAS'); setJourneyInitialArea('quotes'); }}
               onOpenShelfWithStatus={handleOpenShelfWithStatus}
               onSelectLocalBook={(book) => handleOpenBookDetail(book)}
               onSelectExternalBook={handleSelectExternalBook}
@@ -1125,7 +1150,7 @@ export const App: React.FC = () => {
           )}
 
           {currentTab === 'ESTATISTICAS' && (
-            <JourneyScreen palette={palette} stats={stats} books={books} catalogId={activeCatalogId()} onOpenBook={handleOpenBookDetail} />
+            <JourneyScreen initialArea={journeyInitialArea} palette={palette} stats={stats} books={books} catalogId={activeCatalogId()} onOpenBook={handleOpenBookDetail} />
           )}
 
           {currentTab === 'CONFIG' && (
@@ -1180,6 +1205,6 @@ export const App: React.FC = () => {
 
       {/* Indicador de Conexão Offline */}
       <OfflineIndicator />
-    </WoodBackground>
+    </WoodBackground></ContextualEntryProvider>
   );
 };

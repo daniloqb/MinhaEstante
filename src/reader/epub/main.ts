@@ -1,3 +1,4 @@
+import {captureEpubAnnotation} from './annotation';
 import ePub,{EpubCFI} from 'epubjs';
 import {epubProgress,percentageTarget} from './progress';
 import DOMPurify from 'dompurify';
@@ -44,6 +45,19 @@ async function main(){
  rendition.hooks.content.register((contents:any)=>{contents.document.addEventListener('pointerdown',()=>{preservedAnchor=null;},{passive:true});bindReadingTap(contents.document,()=>overlay.toggle());});
  const flatten=(items:any[]):any[]=>items.flatMap(item=>[item,...flatten(item.subitems??[])]);
  const toc=flatten(book.navigation.toc);
+ let annotationSequence=0;
+ const annotationButton=element<HTMLButtonElement>('annotate');
+ annotationButton.hidden=!config.annotationsEnabled;
+ annotationButton.textContent='✎';annotationButton.setAttribute('aria-label',t.addAnnotation??'');annotationButton.title=t.addAnnotation??'';
+ annotationButton.onclick=()=>{
+  if((window as any).__readerAnnotationRequest)return;
+  let current:unknown;try{current=rendition.currentLocation();}catch{/* Reading can still be loading. */}
+  const captured=captureEpubAnnotation(current,toc);
+  (window as any).__readerAnnotationRequest={...captured,sequence:++annotationSequence};overlay.pin(true);annotationButton.disabled=true;
+ };
+ (window as any).__readerAnnotationResume=()=>{
+  (window as any).__readerAnnotationRequest=null;annotationButton.disabled=false;overlay.pin(false);annotationButton.focus();
+ };
  const select=element<HTMLSelectElement>('contents');select.setAttribute('aria-label',t.contents);
  const placeholder=document.createElement('option');placeholder.textContent=t.contents;placeholder.value='';select.append(placeholder);
  for(const chapter of toc){const href=new URL(chapter.href,base);if(href.origin!==base.origin||!href.pathname.startsWith(base.pathname))continue;

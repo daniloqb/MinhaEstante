@@ -55,6 +55,9 @@ class EpubReaderPlugin:Plugin() {
     }
     @PluginMethod fun close(call:PluginCall){main.post{if(openingId==call.getString("readerId")){cancelled.set(true);reader?.close()};call.resolve()}}
     @PluginMethod fun savingState(call:PluginCall){main.post{if(openingId==call.getString("readerId"))reader?.saving(call.getBoolean("failed",false)?:false);call.resolve()}}
+    @PluginMethod fun resumeAnnotation(call:PluginCall){main.post{
+        reader?.takeIf{openingId==call.getString("readerId")}?.resumeAnnotation(call.getString("requestId"));call.resolve()
+    }}
     override fun handleOnPause(){main.post{reader?.sample(true)}}
     override fun handleOnDestroy(){destroyed=true;cancelled.set(true);main.post{reader?.close();if(!busy.get())worker.shutdown()}}
 
@@ -84,6 +87,7 @@ class EpubReaderPlugin:Plugin() {
         val web=WebView(activity);val dialog=Dialog(activity);val closed=AtomicBoolean()
         val status=TextView(activity);var last:JSObject?=null;var sequence=-1L
         val appearance=context.getSharedPreferences("reader-appearance-v1",android.content.Context.MODE_PRIVATE);var lastAppearance=""
+        var annotationId:String?=null;var annotationSequence=-1L
         val labels=call.getObject("labels")?:JSObject()
         fun label(name:String)=labels.optString(name,name)
         fun response(type:String,bytes:ByteArray,csp:String?=null)=WebResourceResponse(type,"UTF-8",200,"OK",buildMap {
@@ -112,7 +116,7 @@ class EpubReaderPlugin:Plugin() {
                     if(!path.startsWith(prefix))return denied()
                     val relative=path.removePrefix(prefix)
                     return try{when {
-                        relative=="config.json"->response("application/json",JSONObject().put("title",access.title).put("bookUrl",base+"book/").put("initialCfi",call.getString("initialCfi")).put("labels",labels).put("appearance",JSONObject().put("font",appearance.getInt("font",110)).put("lineHeight",appearance.getString("lineHeight","1.6")?.toDoubleOrNull()?:1.6).put("theme",appearance.getString("theme","sepia"))).toString().toByteArray())
+                        relative=="config.json"->response("application/json",JSONObject().put("title",access.title).put("bookUrl",base+"book/").put("initialCfi",call.getString("initialCfi")).put("labels",labels).put("annotationsEnabled",call.getBoolean("annotationsEnabled",false)?:false).put("appearance",JSONObject().put("font",appearance.getInt("font",110)).put("lineHeight",appearance.getString("lineHeight","1.6")?.toDoubleOrNull()?:1.6).put("theme",appearance.getString("theme","sepia"))).toString().toByteArray())
                         relative.startsWith("app/")-> {
                             val asset=relative.removePrefix("app/");if(!EpubArchivePolicy.path(asset))return denied()
                             val type=when(asset.substringAfterLast('.')){"html"->"text/html";"js"->"text/javascript";"css"->"text/css";else->return denied()}
@@ -131,11 +135,20 @@ class EpubReaderPlugin:Plugin() {
             web.loadUrl(base+"app/index.html");main.postDelayed(poll,500)
         }
         fun sample(paused:Boolean,done:(()->Unit)?=null){
-            web.evaluateJavascript("window.__readerState ? JSON.stringify(Object.assign({}, window.__readerState, {closeRequested: window.__readerCloseRequested === true})) : null") {encoded->
+            web.evaluateJavascript("window.__readerState ? JSON.stringify(Object.assign({}, window.__readerState, {closeRequested: window.__readerCloseRequested === true, annotation: window.__readerAnnotationRequest || null})) : null") {encoded->
                 try{
                     val text=JSONTokener(encoded).nextValue() as? String
                     val value=text?.let{JSONObject(it)}
                     if(value?.optBoolean("closeRequested")==true && !closed.get())main.post{close()}
+                    value?.optJSONObject("annotation")?.let{annotation->
+                        if(!closed.get() && annotationId==null && annotation.optLong("sequence",-1)>annotationSequence && call.getBoolean("annotationsEnabled",false)==true){
+                            val requestId=UUID.randomUUID().toString();annotationId=requestId;annotationSequence=annotation.optLong("sequence")
+                            val cfi=annotation.optString("cfi").takeIf{it.startsWith("epubcfi(") && it.length<=8192}
+                            dialog.hide()
+                            notifyListeners("readerAnnotation",JSObject().put("readerId",openingId).put("requestId",requestId)
+                                .put("cfi",cfi ?: JSONObject.NULL).put("chapter",annotation.optString("chapter").take(500)))
+                        }
+                    }
                     value?.optJSONObject("appearance")?.let { prefs->
                         val font=prefs.optInt("font",110);val line=prefs.optDouble("lineHeight",1.6);val theme=prefs.optString("theme","sepia")
                         val key="$font:$line:$theme"
@@ -152,6 +165,12 @@ class EpubReaderPlugin:Plugin() {
                         if(next!=sequence||paused){sequence=next;notifyListeners("epubLocation",JSObject(location.toString()).put("readerId",openingId).put("paused",paused))}
                     }
                 }catch(_:Exception){ /* Never log book content or WebView errors. */ }finally{done?.invoke()}
+            }
+        }
+        fun resumeAnnotation(requestId:String?){
+            if(closed.get() || annotationId==null || requestId!=annotationId)return
+            web.evaluateJavascript("window.__readerAnnotationResume && window.__readerAnnotationResume()") {
+                if(!closed.get()) {annotationId=null;dialog.resumeAfterEntry(bridge.webView);web.requestFocus()}
             }
         }
         fun saving(failed:Boolean){status.text=label("saveError");status.visibility=if(failed)android.view.View.VISIBLE else android.view.View.GONE}

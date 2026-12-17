@@ -55,6 +55,21 @@ async function populate(db: IDatabaseService) {
 }
 
 describe.each(['SQLite','Web CAS'] as const)('2.1.1 personal entries — %s', kind => {
+  it('filters book records before returning bodies and reads only the selected connection endpoints', async () => {
+    const t = backend(kind), {first,second,quote,reflection} = await populate(t.db);
+    const queries: {sql:string;rows:number}[] = [];
+    const query = t.db.query.bind(t.db);
+    t.db.query = async <T,>(sql:string, params:any[] = []) => { const rows = await query<T>(sql,params); queries.push({sql,rows:rows.length}); return rows; };
+    expect(await t.service.list({type:'quote',isFavorite:true,from:0,to:Date.now(),bookUuid:first.uuid,tag:'ação',query:'漢字'})).toEqual([quote]);
+    if (kind === 'SQLite') expect(queries.filter(q => q.sql.startsWith('SELECT * FROM personal_entries')).map(q=>q.rows)).toEqual([1]);
+    expect(await t.service.list({bookUuid:crypto.randomUUID()})).toEqual([]);
+    expect(await t.service.list({bookUuid:second.uuid,openQuestion:true})).toEqual([reflection]);
+    const unrelated = await t.service.create({type:'note',body:'Outra ideia'});
+    await t.service.connect(unrelated.uuid,reflection.uuid,'related');
+    const all = await t.service.listConnections(); queries.length = 0;
+    expect(await t.service.listConnections(quote.uuid)).toEqual(all.filter(link=>link.sourceUuid===quote.uuid||link.targetUuid===quote.uuid));
+    if (kind === 'SQLite') expect(queries.filter(q=>q.sql.includes('FROM entry_links')).map(q=>q.rows)).toEqual([1,1]);
+  });
   it('preserves four types, long Unicode, metadata and filters without changing reading/ownership', async () => {
     const t = backend(kind), {first,second,quote} = await populate(t.db);
     expect(await t.service.get(quote.uuid)).toEqual(quote);

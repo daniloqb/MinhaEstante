@@ -13,6 +13,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.*
+import java.util.UUID
 
 /** Homologation only. Requests contain catalog/book/attachment identities, never a document URI.
  * Bytes are read by the existing SAF provider; all renderer work is serialized off the UI thread. */
@@ -69,6 +70,9 @@ class PdfReaderPlugin : Plugin() {
     @PluginMethod fun close(call:PluginCall) {main.post {
         if(openingId==call.getString("readerId")){cancelled.set(true);reader?.close()};call.resolve()
     }}
+    @PluginMethod fun resumeAnnotation(call:PluginCall){main.post{
+        reader?.takeIf{it.id==call.getString("readerId")}?.resumeAnnotation(call.getString("requestId"));call.resolve()
+    }}
     override fun handleOnPause() {main.post {reader?.emit("pause")}}
     override fun handleOnDestroy() {destroyed.set(true);cancelled.set(true);main.post {reader?.close();if(!busy.get())worker.shutdown()}}
 
@@ -117,6 +121,7 @@ class PdfReaderPlugin : Plugin() {
             header.addView(button("‹"){close()}.apply {contentDescription=label("back")})
             header.addView(TextView(activity).apply {text=title;textSize=14f;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
                 setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,dp(48),1f))
+            if(call.getBoolean("annotationsEnabled",false)==true)header.addView(button("✎"){annotate()}.apply{contentDescription=label("addAnnotation")})
             horizontal.addView(canvasView);scroll.addView(horizontal)
             // Bars overlay the full viewport; visibility never changes page size, zoom or scroll.
             root.addView(scroll,FrameLayout.LayoutParams(-1,-1))
@@ -142,6 +147,20 @@ class PdfReaderPlugin : Plugin() {
             root.requestApplyInsets();overlays.timer.show()
             scroll.post {if(!closed.get()) {fitted=max(1,scroll.width);canvasView.layoutPages();initialized=true;go(page)}}
             scroll.addOnLayoutChangeListener {_,l,_,r,_,ol,_,orr,_->if(initialized && r-l!=orr-ol && r-l>0){fitted=r-l;canvasView.layoutPages();go(page)}}
+        }
+        var annotationId:String?=null
+        fun annotate(){
+            if(closed.get() || annotationId!=null || jumpDialog!=null)return
+            val requestId=UUID.randomUUID().toString();annotationId=requestId;overlays.timer.pin(true)
+            // Read the visible page now; never fall back to an older SQLite checkpoint.
+            val current=if(initialized && ready && page in 1..sizes.size)page else null
+            dialog.hide()
+            notifyListeners("readerAnnotation",JSObject().put("readerId",id).put("requestId",requestId)
+                .put("page",current ?: org.json.JSONObject.NULL).put("total",sizes.size))
+        }
+        fun resumeAnnotation(requestId:String?){
+            if(closed.get() || annotationId==null || requestId!=annotationId)return
+            annotationId=null;dialog.resumeAfterEntry(bridge.webView);overlays.timer.pin(false)
         }
         var jumpDialog:android.app.AlertDialog?=null
         fun jumpToPage(){
