@@ -1,3 +1,5 @@
+import type { JourneyTranslations } from './journey';
+
 export type LocaleId = 'pt-BR' | 'en-US' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT';
 
 export interface LocaleInfo {
@@ -54,6 +56,7 @@ export const AVAILABLE_LOCALES: LocaleInfo[] = [
 ];
 
 export interface Translations {
+  journey: JourneyTranslations;
   attachments: {
     manage: string;
     replace: string;

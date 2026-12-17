@@ -8,9 +8,10 @@ import { useI18n } from '../i18n/I18nContext';
 interface StatsScreenProps {
   palette: WoodPalette;
   stats: EstanteStats;
+  embedded?: boolean;
 }
 
-export const StatsScreen: React.FC<StatsScreenProps> = ({ palette, stats }) => {
+export const StatsScreen: React.FC<StatsScreenProps> = ({ palette, stats, embedded = false }) => {
   const { t } = useI18n();
   const currentYear = new Date().getFullYear();
 
@@ -25,9 +26,9 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({ palette, stats }) => {
 
   return (
     <div className="flex flex-col w-full flex-1">
-      <WoodTopAppBar palette={palette} title={t.stats.title} />
+      {!embedded && <WoodTopAppBar palette={palette} title={t.journey.trajectory} />}
 
-      <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-4 flex flex-col gap-4 pb-12">
+      <div className={embedded ? "flex flex-col gap-4" : "flex-1 w-full max-w-2xl mx-auto px-4 py-4 flex flex-col gap-4 pb-12"}>
         {/* Posse, modalidades e status são métricas independentes. */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
           <PaperCard palette={palette} className="flex flex-col text-center p-3">

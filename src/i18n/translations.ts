@@ -1,7 +1,9 @@
+import { JOURNEY_TRANSLATIONS } from './journey';
 import { LocaleId, Translations } from './types';
 
 export const TRANSLATIONS: Record<LocaleId, Translations> = {
   'pt-BR': {
+    journey: JOURNEY_TRANSLATIONS['pt-BR'],
     attachments: {
       manage: "Gerenciar arquivo",
       replace: "Substituir arquivo",
@@ -101,7 +103,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       bookshelf: 'Estante',
       loans: 'Emprestados',
       search: 'Explorar',
-      stats: 'Estatísticas',
+      stats: 'Minha Jornada',
       settings: 'Config',
     },
     landingHome: {
@@ -224,6 +226,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
     },
   },
   'en-US': {
+    journey: JOURNEY_TRANSLATIONS['en-US'],
     attachments: {
       manage: "Manage file",
       replace: "Replace file",
@@ -323,7 +326,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       bookshelf: 'Bookshelf',
       loans: 'Loans',
       search: 'Explore',
-      stats: 'Stats',
+      stats: 'My Journey',
       settings: 'Settings',
     },
     landingHome: {
@@ -446,6 +449,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
     },
   },
   'es-ES': {
+    journey: JOURNEY_TRANSLATIONS['es-ES'],
     attachments: {
       manage: "Gestionar archivo",
       replace: "Sustituir archivo",
@@ -545,7 +549,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       bookshelf: 'Estantería',
       loans: 'Préstamos',
       search: 'Explorar',
-      stats: 'Estadísticas',
+      stats: 'Mi Recorrido',
       settings: 'Ajustes',
     },
     landingHome: {
@@ -668,6 +672,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
     },
   },
   'fr-FR': {
+    journey: JOURNEY_TRANSLATIONS['fr-FR'],
     attachments: {
       manage: "Gérer le fichier",
       replace: "Remplacer le fichier",
@@ -767,7 +772,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       bookshelf: 'Bibliothèque',
       loans: 'Prêts',
       search: 'Explorer',
-      stats: 'Statistiques',
+      stats: 'Mon Parcours',
       settings: 'Paramètres',
     },
     landingHome: {
@@ -890,6 +895,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
     },
   },
   'de-DE': {
+    journey: JOURNEY_TRANSLATIONS['de-DE'],
     attachments: {
       manage: "Datei verwalten",
       replace: "Datei ersetzen",
@@ -989,7 +995,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       bookshelf: 'Bücherregal',
       loans: 'Verliehen',
       search: 'Entdecken',
-      stats: 'Statistiken',
+      stats: 'Meine Lesereise',
       settings: 'Einstellungen',
     },
     landingHome: {
@@ -1112,6 +1118,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
     },
   },
   'it-IT': {
+    journey: JOURNEY_TRANSLATIONS['it-IT'],
     attachments: {
       manage: "Gestisci file",
       replace: "Sostituisci file",
@@ -1211,7 +1218,7 @@ export const TRANSLATIONS: Record<LocaleId, Translations> = {
       bookshelf: 'Libreria',
       loans: 'Prestiti',
       search: 'Esplora',
-      stats: 'Statistiche',
+      stats: 'Il Mio Percorso',
       settings: 'Impostazioni',
     },
     landingHome: {

@@ -23,9 +23,10 @@ export class EntryBookRepository {
   async remove(entryUuid: string, bookUuid: string): Promise<void> {
     await this.db.execute('DELETE FROM entry_books WHERE entry_uuid = ? AND book_uuid = ?;', [entryUuid,bookUuid]);
   }
-  async makePrimary(entryUuid: string, bookUuid: string): Promise<void> {
-    const links = await this.list(entryUuid); requireJourney(links.some(l => l.bookUuid === bookUuid), 'INVALID_REFERENCE');
+  async makePrimary(entryUuid: string, bookUuid: string | null): Promise<void> {
+    const links = await this.list(entryUuid); requireJourney(bookUuid === null || links.some(l => l.bookUuid === bookUuid), 'INVALID_REFERENCE');
     for (const link of links.filter(l => l.isPrimary)) await this.db.execute('UPDATE entry_books SET is_primary = ? WHERE uuid = ?;', [0,link.uuid]);
+    if (bookUuid === null) return;
     const chosen = links.find(l => l.bookUuid === bookUuid)!;
     await this.db.execute('UPDATE entry_books SET is_primary = ? WHERE uuid = ?;', [1,chosen.uuid]);
   }

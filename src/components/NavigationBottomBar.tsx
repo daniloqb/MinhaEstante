@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, BookOpen, Search, BarChart3, Settings } from 'lucide-react';
+import { Sparkles, BookOpen, Search, NotebookPen, Settings } from 'lucide-react';
 import { WoodPalette } from '../theme/woodTheme';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -31,7 +31,7 @@ export const NavigationBottomBar: React.FC<NavigationBottomBarProps> = ({
     { id: 'INICIO', label: t.nav.home, icon: Sparkles },
     { id: 'ESTANTE', label: t.nav.bookshelf, icon: BookOpen, count: totalCount },
     { id: 'BUSCAR', label: t.nav.search, icon: Search },
-    { id: 'ESTATISTICAS', label: t.nav.stats, icon: BarChart3 },
+    { id: 'ESTATISTICAS', label: t.nav.stats, icon: NotebookPen },
     { id: 'CONFIG', label: t.nav.settings, icon: Settings },
   ];
 

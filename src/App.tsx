@@ -41,7 +41,8 @@ import { LoansScreen } from './screens/LoansScreen';
 import { BookDetailScreen } from './screens/BookDetailScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { ManualBookScreen } from './screens/ManualBookScreen';
-import { StatsScreen } from './screens/StatsScreen';
+import { JourneyScreen } from './screens/JourneyScreen';
+import { activeCatalogId } from './services/library/activeCatalog';
 import { SettingsBackupScreen } from './screens/SettingsBackupScreen';
 import { useI18n } from './i18n/I18nContext';
 import { CheckCircle2 } from 'lucide-react';
@@ -1124,7 +1125,7 @@ export const App: React.FC = () => {
           )}
 
           {currentTab === 'ESTATISTICAS' && (
-            <StatsScreen palette={palette} stats={stats} />
+            <JourneyScreen palette={palette} stats={stats} books={books} catalogId={activeCatalogId()} onOpenBook={handleOpenBookDetail} />
           )}
 
           {currentTab === 'CONFIG' && (

@@ -19,14 +19,36 @@ export class PersonalEntryService {
     return this.db.readInSnapshot ? this.db.readInSnapshot(work) : this.write(work);
   }
   async create(input: CreatePersonalEntry, bookUuids: readonly string[] = []): Promise<PersonalEntry> {
+    return this.write(tx => this.createIn(tx, input, bookUuids));
+  }
+  private async createIn(tx: IDatabaseService, input: CreatePersonalEntry, bookUuids: readonly string[]): Promise<PersonalEntry> {
+    const now = Date.now();
+    const entry: PersonalEntry = { uuid:crypto.randomUUID(), type:input.type, body:input.body, createdAt:now, updatedAt:now,
+      isFavorite:input.isFavorite ?? false, tags:input.tags ?? [], openQuestion:input.openQuestion ?? false, homeEligible:input.homeEligible ?? false,
+      sourceAttribution:input.sourceAttribution ?? null, readingAnchor:input.readingAnchor ?? null };
+    await new PersonalEntryRepository(tx).insert(entry);
+    for (const bookUuid of bookUuids) await new EntryBookRepository(tx).insert({uuid:crypto.randomUUID(),entryUuid:entry.uuid,bookUuid,isPrimary:false,createdAt:now});
+    return structuredClone(entry);
+  }
+  /** Explicit form save: content and manual book selection commit or roll back together. */
+  async saveWithBooks(uuid: string | null, input: CreatePersonalEntry, bookUuids: readonly string[], primaryBookUuid: string | null): Promise<PersonalEntry> {
+    requireJourney(Object.keys(input).every(key => ['type','body','isFavorite','tags','openQuestion','homeEligible','sourceAttribution','readingAnchor'].includes(key)));
+    requireJourney(new Set(bookUuids).size === bookUuids.length && (primaryBookUuid === null || bookUuids.includes(primaryBookUuid)), 'INVALID_REFERENCE');
+    if (uuid !== null) requireJourney(validUuid(uuid));
     return this.write(async tx => {
-      const now = Date.now();
-      const entry: PersonalEntry = { uuid:crypto.randomUUID(), type:input.type, body:input.body, createdAt:now, updatedAt:now,
-        isFavorite:input.isFavorite ?? false, tags:input.tags ?? [], openQuestion:input.openQuestion ?? false, homeEligible:input.homeEligible ?? false,
-        sourceAttribution:input.sourceAttribution ?? null, readingAnchor:input.readingAnchor ?? null };
-      await new PersonalEntryRepository(tx).insert(entry);
-      for (const bookUuid of bookUuids) await new EntryBookRepository(tx).insert({uuid:crypto.randomUUID(),entryUuid:entry.uuid,bookUuid,isPrimary:false,createdAt:now});
-      return structuredClone(entry);
+      const entry = uuid === null ? await this.createIn(tx, input, bookUuids) : await this.updateIn(tx, uuid, input);
+      const books = new EntryBookRepository(tx);
+      if (uuid !== null) {
+        const previous = await books.list(uuid);
+        // Reuse the existing repositories under this one transaction.
+        for (const link of previous) if (!bookUuids.includes(link.bookUuid)) await books.remove(uuid, link.bookUuid);
+        const retained = await books.list(uuid);
+        for (const bookUuid of bookUuids) if (!retained.some(link => link.bookUuid === bookUuid)) {
+          await books.insert({uuid:crypto.randomUUID(), entryUuid:uuid, bookUuid, isPrimary:false, createdAt:Date.now()});
+        }
+      }
+      await books.makePrimary(entry.uuid, primaryBookUuid);
+      return entry;
     });
   }
   async get(uuid: string) { requireJourney(validUuid(uuid)); return this.read(tx => new PersonalEntryRepository(tx).get(uuid)); }
@@ -38,11 +60,12 @@ export class PersonalEntryService {
   async update(uuid: string, patch: UpdatePersonalEntry): Promise<PersonalEntry> {
     requireJourney(validUuid(uuid));
     requireJourney(Object.keys(patch).every(key => ['type','body','isFavorite','tags','openQuestion','homeEligible','sourceAttribution','readingAnchor'].includes(key)));
-    return this.write(async tx => {
-      const repo = new PersonalEntryRepository(tx), previous = await repo.get(uuid); requireJourney(previous, 'ENTRY_NOT_FOUND');
-      const entry = { ...previous, ...patch, updatedAt:Math.max(Date.now(),previous.updatedAt) };
-      await repo.update(entry); return structuredClone(entry);
-    });
+    return this.write(tx => this.updateIn(tx, uuid, patch));
+  }
+  private async updateIn(tx: IDatabaseService, uuid: string, patch: UpdatePersonalEntry): Promise<PersonalEntry> {
+    const repo = new PersonalEntryRepository(tx), previous = await repo.get(uuid); requireJourney(previous, 'ENTRY_NOT_FOUND');
+    const entry = { ...previous, ...patch, updatedAt:Math.max(Date.now(),previous.updatedAt) };
+    await repo.update(entry); return structuredClone(entry);
   }
   async delete(uuid: string) { requireJourney(validUuid(uuid)); return this.write(tx => new PersonalEntryRepository(tx).delete(uuid)); }
   listBooks(uuid: string) { return this.read(tx => new EntryBookRepository(tx).list(uuid)); }
