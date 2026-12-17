@@ -15,10 +15,15 @@ internal object BackupRestoreDatabase {
             columns.add(listOf(c.getString(1),c.getString(2).uppercase(),c.getInt(3).toString(),c.getInt(5).toString()))}
         if(columns!=listOf(listOf("operation_id","TEXT","1","1"),listOf("receipt_json","TEXT","1","0")))throw StorageFailure("ATOMIC_MARKER_UNAVAILABLE")
     }
-    private fun applySchema(context:Context,db:SQLiteDatabase) {
+    private fun applySchema(context:Context,db:SQLiteDatabase,journey:Boolean=true) {
         val schema=context.assets.open(if(BackupAppPolicy.runtimeAssets(context.packageName)) "backup-runtime-schema.sql" else "restore-synthetic-schema.sql")
             .bufferedReader().use{it.readText()}
         schema.lineSequence().filter{!it.trimStart().startsWith("--")}.joinToString("\n").split(';').filter{it.isNotBlank()}.forEach{db.execSQL(it)}
+        if(journey) {
+            val migration=context.assets.open("journey-v3.sql").bufferedReader().use{it.readText()}
+            migration.lineSequence().filter{!it.trimStart().startsWith("--")}.joinToString("\n").split(';').filter{it.isNotBlank()}.forEach{db.execSQL(it)}
+            for(version in 1..3)db.execSQL("INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES (?,?)",arrayOf<Any>(version,System.currentTimeMillis()))
+        }
     }
     /** Compare required schema/constraints with the SAME generated DDL used for restore.
      * The reference is transient in-memory SQLite, never another on-disk catalog. */
@@ -27,10 +32,12 @@ internal object BackupRestoreDatabase {
             val rows=mutableListOf<String>();while(c.moveToNext())rows.add((0 until c.columnCount).joinToString("|"){c.getString(it)?:"NULL"});rows
         }
         SQLiteDatabase.create(null).use { expected ->
-            applySchema(context,expected)
+            val journey=db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='personal_entries'",null).use{it.moveToFirst()}
+            if(db.version==3 && !journey)throw StorageFailure("SCHEMA_INCOMPATIBLE")
+            applySchema(context,expected,journey)
             val omittedExists=db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='backup_omitted_media'",null).use{it.moveToFirst()}
             val trackingExists=db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='reading_tracking'",null).use{it.moveToFirst()}
-            val tables=(if(omittedExists)listOf("backup_omitted_media") else emptyList())+(if(trackingExists)listOf("reading_tracking") else emptyList())+listOf("books","book_attachments","reader_positions","reading_sessions","reading_progress","schema_migrations") + if(restored) listOf("restore_commit_receipts") else emptyList()
+            val tables=(if(journey)listOf("personal_entries","entry_books","entry_links") else emptyList())+(if(omittedExists)listOf("backup_omitted_media") else emptyList())+(if(trackingExists)listOf("reading_tracking") else emptyList())+listOf("books","book_attachments","reader_positions","reading_sessions","reading_progress","schema_migrations") + if(restored) listOf("restore_commit_receipts") else emptyList()
             for(table in tables) {
                 for(kind in listOf("table_info","foreign_key_list")) {
                     fun normalized(rows:List<String>)=if(!restored && kind=="table_info") rows.map{it.substringAfter('|')}.sorted() else rows
@@ -56,7 +63,7 @@ internal object BackupRestoreDatabase {
             val tables=db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",null).use{it.moveToFirst()}
             if(tables) {validate(db);validateCompatible(context,db);return}
             db.setForeignKeyConstraintsEnabled(true);db.beginTransaction()
-            try{applySchema(context,db);db.version=2;validate(db);db.setTransactionSuccessful()}finally{db.endTransaction()}
+            try{applySchema(context,db);db.version=3;validate(db);db.setTransactionSuccessful()}finally{db.endTransaction()}
         }
     }
     @Synchronized fun prepare(context:Context,target:String,newTarget:Boolean) {
@@ -69,7 +76,7 @@ internal object BackupRestoreDatabase {
                 db.beginTransaction()
                 try {
                     applySchema(context,db)
-                    db.version=2
+                    db.version=3
                     validate(db);db.setTransactionSuccessful()
                 }finally{db.endTransaction()}
             }

@@ -1,3 +1,5 @@
+import {validateJourneyDescriptor} from '../backupHybrid/journey/codec';
+import { validatePersonalEntryData } from '../../journey/validation';
 import { getExpectedLocationTypeForFormat, isValidAttachmentTypeAndFormat, isValidReaderLocation, isValidReadingProgress } from '../../../types/digitalMedia';
 import type { AttachmentFormat, AttachmentType, ProgressUnit, ReaderLocationType } from '../../../types/digitalMedia';
 import { BACKUP_V2_FORMAT, DEFAULT_BACKUP_LIMITS } from './contracts';
@@ -101,8 +103,10 @@ function validatePortableManifest(value:unknown, bookUuids:readonly string[],lim
     const v = object(value, 'manifest');
     const versionKey = hybrid ? 'formatVersion' : 'backupVersion';
     if (!hybrid) requireValue(v.backupVersion !== undefined, 'INVALID_MANIFEST', versionKey);
-    requireValue(v[versionKey] === (hybrid ? 3 : 2), 'UNSUPPORTED_VERSION', versionKey);
-    keys(v, ['format', hybrid ? 'formatVersion' : 'backupVersion', 'backupId', 'createdAt', 'appVersion', 'options', 'counts', 'bibliography', 'reading', 'covers', 'media', 'acknowledgedOmissions'], 'manifest');
+    requireValue(hybrid ? v[versionKey]===3||v[versionKey]===4 : v[versionKey]===2, 'UNSUPPORTED_VERSION', versionKey);
+    if(hybrid&&v.formatVersion===4){try{validateJourneyDescriptor(v.journey);}catch{requireValue(false,'INVALID_MANIFEST','journey');}}
+
+    keys(v, ['format', hybrid ? 'formatVersion' : 'backupVersion', 'backupId', 'createdAt', 'appVersion', 'options', 'counts', 'bibliography', 'reading', 'covers', 'media', 'acknowledgedOmissions', ...(hybrid&&v.formatVersion===4?['journey']:[])], 'manifest');
     requireValue(v.format === BACKUP_V2_FORMAT, 'INVALID_MANIFEST', 'format');
     id(v.backupId, 'backupId');
     requireValue(typeof v.createdAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(v.createdAt)
@@ -244,9 +248,16 @@ export function validateBackupFileIntegrity(expected: BackupArchiveFile, actual:
 export function validateBackupReadingData(value: unknown, manifest: PortableBackupManifest, bookUuids: readonly string[], limits = DEFAULT_BACKUP_LIMITS): BackupValidationResult<BackupReadingData> {
   return checked(() => {
     limitsValid(limits);
-    const v = object(value, 'reading'); keys(v, ['readerPositions', 'sessions', 'progress', 'tracking'], 'reading');
+    const v = object(value, 'reading'); keys(v, ['readerPositions', 'sessions', 'progress', 'tracking', 'journey'], 'reading');
     requireValue(Array.isArray(v.readerPositions) && Array.isArray(v.sessions) && Array.isArray(v.progress), 'INVALID_MANIFEST', 'reading');
     requireValue(v.readerPositions.length + v.sessions.length + v.progress.length <= limits.maxEntries, 'LIMIT_EXCEEDED', 'reading');
+    requireValue(!('formatVersion' in manifest&&manifest.formatVersion===4&&v.journey!==undefined),'INVALID_MANIFEST','journey.ambiguous');
+    if (v.journey !== undefined) {
+      requireValue('formatVersion' in manifest, 'INVALID_MANIFEST', 'journey.version');
+      try { validatePersonalEntryData(v.journey, bookUuids); } catch { requireValue(false, 'INVALID_REFERENCE', 'journey'); }
+      const journey = v.journey as import('../../../types/personalEntry').PersonalEntryData;
+      requireValue(journey.entries.length + journey.entryBooks.length + journey.entryLinks.length + v.readerPositions.length + v.sessions.length + v.progress.length + (Array.isArray(v.tracking) ? v.tracking.length : 0) <= limits.maxEntries, 'LIMIT_EXCEEDED', 'journey');
+    }
     const media = new Map(manifest.media.filter(file => 'formatVersion' in manifest || file.state === 'included').map(file => [file.id, file]));
     const positionIds: string[] = [], attachmentIds: string[] = [], sessionIds: string[] = [], active: string[] = [], progressIds: string[] = [], progressSessions: string[] = [];
     for (const raw of v.readerPositions) {

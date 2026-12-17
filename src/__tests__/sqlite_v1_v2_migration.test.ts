@@ -18,7 +18,8 @@ describe('MinhaEstante 2.0 — Migração SQLite v1 -> v2 e Estabilidade de Esqu
     const versions = migrations.map((m) => Number(m.version));
     expect(versions).toContain(1);
     expect(versions).toContain(2);
-    expect(CURRENT_DB_VERSION).toBe(2);
+    expect(CURRENT_DB_VERSION).toBe(3);
+    expect(versions).toContain(3);
   });
 
   it('2. Inicialização e consultas respeitam campos v2 (uuid e formatos_json)', async () => {

@@ -12,7 +12,9 @@ class LibraryActivationPolicyTest {
     @Test fun acceptsLegacyOriginalVersionOnlyWithItsSeparateMigrationAndSchemaChecks() {
         assertTrue(LibraryActivationPolicy.schemaVersion(false,0))
         assertTrue(LibraryActivationPolicy.schemaVersion(false,2))
-        assertFalse(LibraryActivationPolicy.schemaVersion(false,3))
+        assertTrue(LibraryActivationPolicy.schemaVersion(false,3))
+        assertTrue(LibraryActivationPolicy.schemaVersion(true,3))
+        assertFalse(LibraryActivationPolicy.schemaVersion(true,4))
         assertFalse(LibraryActivationPolicy.schemaVersion(true,0))
         assertTrue(LibraryActivationPolicy.schemaVersion(true,2))
     }
@@ -21,7 +23,10 @@ class LibraryActivationPolicyTest {
         assertTrue(LibraryActivationPolicy.schemaHistory(true,setOf(1,2)))
         assertFalse(LibraryActivationPolicy.schemaHistory(false,emptySet()))
         assertFalse(LibraryActivationPolicy.schemaHistory(true,setOf(1)))
-        assertFalse(LibraryActivationPolicy.schemaHistory(true,setOf(1,2,3)))
+        assertTrue(LibraryActivationPolicy.schemaHistory(true,setOf(1,2,3)))
+        assertTrue(LibraryActivationPolicy.schemaHistory(true,setOf(3)))
+        assertFalse(LibraryActivationPolicy.schemaHistory(false,setOf(3)))
+        assertFalse(LibraryActivationPolicy.schemaHistory(true,setOf(1,2,3,4)))
     }
     @Test fun requiresConfirmationAndCurrentSelection() {
         rejected("EXPLICIT_INTENT_REQUIRED") { LibraryActivationPolicy.selection("original","original",0,0,false) }

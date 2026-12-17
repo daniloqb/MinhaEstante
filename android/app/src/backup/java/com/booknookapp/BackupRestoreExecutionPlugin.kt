@@ -55,6 +55,10 @@ class BackupRestoreExecutionPlugin: Plugin() {
     private fun assertNoCommitAndEmpty(id:String) = database(id) {db->
         for(table in listOf("books","book_attachments","reader_positions","reading_sessions","reading_progress","restore_commit_receipts"))
             if(db.rawQuery("SELECT count(*) FROM $table",null).use{it.moveToFirst();it.getLong(0)}!=0L)throw StorageFailure("CANCELLATION_REQUIRES_REVIEW")
+        for(table in listOf("personal_entries","entry_books","entry_links")) {
+            if(db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?",arrayOf(table)).use{it.moveToFirst()}
+                && db.rawQuery("SELECT count(*) FROM $table",null).use{it.moveToFirst();it.getLong(0)}!=0L)throw StorageFailure("CANCELLATION_REQUIRES_REVIEW")
+        }
         if(db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?",arrayOf("reading_tracking")).use{it.moveToFirst()}
             && db.rawQuery("SELECT count(*) FROM reading_tracking",null).use{it.moveToFirst();it.getLong(0)}!=0L)throw StorageFailure("CANCELLATION_REQUIRES_REVIEW")
     }
@@ -150,6 +154,8 @@ class BackupRestoreExecutionPlugin: Plugin() {
         if(external!=null && external<inspection.central.filter{!it.directory}.sumOf{it.size}+BackupCapacity.RESERVE)throw StorageFailure("INSUFFICIENT_SPACE")
         val hybrid=source.hybrid
         val mediaBytes=hybrid?.files?.sumOf{it.getLong("sizeBytes")}?:0L
+        val journeyBytes=hybrid?.marker?.optJSONObject("journey")?.getLong("totalBytes")?:0L
+        BackupCapacity.privateSpace(context,journeyBytes)
         if(mediaBytes>HybridBackupStreams.TOTAL || external!=null&&external<mediaBytes+BackupCapacity.RESERVE)throw StorageFailure("INSUFFICIENT_SPACE")
         consent[id]=hybrid?.identity?:source.sha256;JSONObject().put("spaceKnown",external!=null).put("limitBytes",if(hybrid!=null)HybridBackupStreams.TOTAL else BackupCapacity.TOTAL)
     }
@@ -181,7 +187,7 @@ class BackupRestoreExecutionPlugin: Plugin() {
         if(bytes.size>BackupCapacity.JOURNAL || r.optInt("version")!=1 || r.optString("operationId")!=op || r.getJSONArray("files").length()>BackupCapacity.ENTRIES
             || r.getJSONArray("receipts").length()>BackupCapacity.ENTRIES || bytes.toString(Charsets.UTF_8).contains(Regex("(content|file)://")))throw StorageFailure("INVALID_FILE")
         val intents=r.getJSONArray("files").let{a->(0 until a.length()).map{a.getJSONObject(it)}}
-        val hybrid=r.optInt("sourceVersion",2)==3
+        val hybrid=r.optInt("sourceVersion",2)>=3
         if(intents.any{it.getLong("sizeBytes") !in 1..(if(hybrid)HybridBackupStreams.ENTRY else BackupCapacity.TOTAL)}
             || (!hybrid && intents.map{it.getString("archivePath")}.toSet().size!=intents.size)
             || (hybrid && intents.groupBy{it.getString("archivePath")}.values.any{group->group.map{listOf(it.getLong("sizeBytes").toString(),it.getString("sha256"),it.getString("kind"),it.getString("format"))}.toSet().size!=1})
@@ -214,7 +220,7 @@ class BackupRestoreExecutionPlugin: Plugin() {
         if(r.getString("state")!="STAGING")throw StorageFailure("RECOVERY_REQUIRED")
         val source=BackupV2RestorePlugin.executionCache[call.getString("sourceToken")] ?: throw StorageFailure("INVALID_REFERENCE")
         val sourceIdentity=source.hybrid?.identity?:source.sha256
-        if((r.optInt("sourceVersion",2)==3)!=(source.hybrid!=null))throw StorageFailure("INVALID_REFERENCE")
+        if((r.optInt("sourceVersion",2)>=3)!=(source.hybrid!=null))throw StorageFailure("INVALID_REFERENCE")
         if(consent[id]!=sourceIdentity)throw StorageFailure("EXPLICIT_INTENT_REQUIRED")
         if(r.getJSONObject("source").getString("sha256")!=sourceIdentity || source.size>BackupCapacity.ZIP)throw StorageFailure("INTEGRITY_MISMATCH")
         val stopped=stops.computeIfAbsent(child){AtomicBoolean(false)};val stop={stopped.get()}

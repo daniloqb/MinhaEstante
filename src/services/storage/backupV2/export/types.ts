@@ -8,6 +8,10 @@ export class ExportFailure extends Error {
 }
 export function checkCancelled(signal?: AbortSignal) { if (signal?.aborted) throw new ExportFailure('CANCELLED'); }
 export interface CatalogSnapshot {
+  journeySummary?: import('../../backupHybrid/journey/contracts').JourneySummary;
+  entries?: import('../../../../types/personalEntry').PersonalEntry[];
+  entryBooks?: import('../../../../types/personalEntry').EntryBookLink[];
+  entryLinks?: import('../../../../types/personalEntry').EntryLink[];
   omittedMedia?: import('../../backupHybrid/omitted').OmittedMedia[];
   tracking?: ReadingTracking[];
   books: Book[]; attachments: BookAttachment[]; positions: ReaderPosition[]; sessions: ReadingSession[]; progress: ReadingProgress[];

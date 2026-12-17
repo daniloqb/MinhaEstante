@@ -1,5 +1,17 @@
 # MinhaEstante 2.0 — Fundação de Dados e Armazenamento Digital
 
+## Adendo atual — Minha Jornada 2.1.1A — 16/12/2026
+
+A fundação pessoal permanece no esquema SQLite v3, sem migração nesta correção.
+O exportador Android produz pasta v4 com `jornada/indice.jsonl` e partições de
+registros/vínculos/conexões. Manifesto e conclusão incluem o mesmo descritor com
+hashes/contagens; fonte e destino são percorridos progressivamente. O snapshot
+nativo e o recibo usam fingerprint, sem reunir o diário inteiro no JSON limitado.
+Restauração v3 anterior/embutida permanece; restauração externa participa da mesma
+transação de livros e recibo. SQLite continua como armazenamento normal. A nova
+estrutura não é persistência paralela nem checkbox opcional. Testes locais/JVM e
+compilação aprovados; SAF/SQLite Android físico pendente. [Contrato e limites](MINHAESTANTE_2_1_1A_BACKUP_ESCALAVEL.md).
+
 > Fase 5.6 (16/12/2026), implementação com APK de homologação posteriormente
 > instalado por autorização, versão **33 / 2.0-33** e principal preservado.
 > Preparação Release/AAB verificada em `--check`, sem novo AAB ou publicação.

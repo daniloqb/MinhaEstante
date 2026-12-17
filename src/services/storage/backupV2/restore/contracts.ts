@@ -36,6 +36,7 @@ export interface RestoreInspectionEvidence {
   readonly complete: boolean;
 }
 export interface BackupV2RestoreInspection {
+  readonly journeySource?:string;
   readonly format: 'v2' | 'hybrid' | 'legacy' | 'unknown';
   readonly validation: RestoreVerificationState;
   readonly source: RestoreSourceIdentity | null;
@@ -56,11 +57,11 @@ export interface BackupV2RestoreInspection {
 }
 /** Common execution inputs; the archive's source version remains explicit. */
 export function restoreContent(i: BackupV2RestoreInspection): {
-  sourceVersion: 1 | 2 | 3; backupId: string; covers: readonly BackupArchiveFile[];
+  sourceVersion: 1 | 2 | 3 | 4; backupId: string; covers: readonly BackupArchiveFile[];
   media: BackupV2Manifest['media']; reading: BackupReadingData; files: readonly BackupArchiveFile[]; fileCount: number;
 } | undefined {
   if ((i.format === 'v2' || i.format === 'hybrid') && i.manifest && i.reading) return {
-    sourceVersion: i.format === 'hybrid' ? 3 as const : 2 as const, backupId: i.manifest.backupId, covers: i.manifest.covers,
+    sourceVersion: i.format === 'hybrid' ? (i.manifest as HybridManifest).formatVersion : 2 as const, backupId: i.manifest.backupId, covers: i.manifest.covers,
     media: i.manifest.media, reading: i.reading,
     files: [i.manifest.bibliography, i.manifest.reading, ...i.manifest.covers, ...i.manifest.media.filter(m => m.state === 'included')],
     fileCount: 3 + i.manifest.covers.length + i.manifest.media.filter(m => m.state === 'included').length,
@@ -116,7 +117,7 @@ export interface BackupV2RestoreMediaPlan {
 export interface BackupV2RestorePlan {
   readonly planVersion: 1;
   readonly planId: string;
-  readonly backupVersion: 1 | 2 | 3 | null;
+  readonly backupVersion: 1 | 2 | 3 | 4 | null;
   readonly backupId: string | null;
   readonly source: RestoreSourceIdentity | null;
   readonly targetDigest: string;

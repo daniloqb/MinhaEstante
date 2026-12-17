@@ -32,9 +32,11 @@ internal class SyntheticExportCatalog(private val context: Context, val targetId
                 var budget = 0
                 val omittedExists=db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='backup_omitted_media'",null).use{it.moveToFirst()}
                 val trackingExists=db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='reading_tracking'",null).use{it.moveToFirst()}
+                val journeyExists=db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='personal_entries'",null).use{it.moveToFirst()}
+                val journeyTables=if(journeyExists)listOf("personal_entries","entry_books","entry_links") else emptyList()
                 for (table in listOf("books","book_attachments","reader_positions","reading_sessions","reading_progress","restore_commit_receipts")+(if(trackingExists)listOf("reading_tracking") else emptyList())+(if(omittedExists)listOf("backup_omitted_media") else emptyList())) {
                     val rows = mutableListOf<JSONObject>()
-                    val order = if (table == "restore_commit_receipts") "operation_id" else "id"
+                    val order = if (table == "restore_commit_receipts") "operation_id" else if(table in journeyTables) "uuid" else "id"
                     db.rawQuery("SELECT * FROM $table ORDER BY $order",null).use { c -> while (c.moveToNext()) {
                         val row = JSONObject()
                         for (j in 0 until c.columnCount) row.put(c.getColumnName(j),when(c.getType(j)) {
@@ -46,8 +48,9 @@ internal class SyntheticExportCatalog(private val context: Context, val targetId
                         })
                         budget += row.toString().toByteArray().size; SyntheticExportPolicy.require(budget <= BackupCapacity.SNAPSHOT, "LIMIT_EXCEEDED"); rows.add(row)
                     } }
-                    if(table !in setOf("reading_tracking","backup_omitted_media") || rows.isNotEmpty())result[table] = rows
+                    if(table !in setOf("reading_tracking","backup_omitted_media")+journeyTables || rows.isNotEmpty())result[table] = rows
                 }
+                if(journeyExists){val j=JourneyBackup.summary(db);if(j.getLong("entries")+j.getLong("entryBooks")+j.getLong("entryLinks")>0)result["journey_fingerprint"]=listOf(j)}
                 result
             } finally { db.endTransaction() }
         }

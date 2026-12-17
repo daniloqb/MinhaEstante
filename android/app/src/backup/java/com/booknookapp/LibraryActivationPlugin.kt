@@ -160,7 +160,7 @@ class LibraryActivationPlugin : Plugin() {
         }
         val directory=if(target=="original") File(context.filesDir,"backup-v2-export-journal")
             else File(SyntheticExportCatalog.identity(context,target).root,"export-journal")
-        val pending=rows(directory).any { r -> if(r.optInt("formatVersion")==3)r.optString("stage")!="completed"&&!HybridBackupCleanup.resolved(r) else when(r.optString("stage")) {
+        val pending=rows(directory).any { r -> if(r.optInt("formatVersion") in 3..4)r.optString("stage")!="completed"&&!HybridBackupCleanup.resolved(r) else when(r.optString("stage")) {
             "completed" -> false
             "closed-unconfirmed","abandoned" -> !SyntheticExportRecovery.validAudit(r)
             "cancelled","failed" -> !HybridBackupCleanup.resolved(r) && (r.optString("destination").isNotBlank() || r.has("verificationReceipt"))

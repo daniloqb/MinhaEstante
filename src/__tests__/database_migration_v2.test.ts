@@ -21,7 +21,7 @@ describe('MinhaEstante 2.0 - Testes de Migração SQLite Versão 2', () => {
     const applied = (db as any).adapter.getAppliedMigrationVersions();
     expect(applied).toContain(1);
     expect(applied).toContain(2);
-    expect(CURRENT_DB_VERSION).toBe(2);
+    expect(CURRENT_DB_VERSION).toBe(3);
   });
 
   it('2. Preserva integralmente livros existentes com múltiplos formatos, status e avaliações', async () => {

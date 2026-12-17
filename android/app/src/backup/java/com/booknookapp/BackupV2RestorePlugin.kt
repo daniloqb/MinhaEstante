@@ -228,7 +228,7 @@ class BackupV2RestorePlugin : Plugin() {
         stage(call,InspectionStage.MARKER)
         val fresh=source.folder.json("backup-completo.json");HybridBackupMarker.verify(fresh)
         if(HybridBackupMarker.digest(fresh)!=source.identity)throw StorageFailure("INTEGRITY_MISMATCH")
-        stage(call,InspectionStage.STRUCTURE);source.folder.validateStructure(source.files.map{it.getString("relativePath")})
+        stage(call,InspectionStage.STRUCTURE);source.folder.validateStructure(source.files.map{it.getString("relativePath")},fresh.optJSONObject("journey"))
         val data=fresh.getJSONObject("data")
         stage(call,InspectionStage.DATA_ZIP)
         source.folder.input("dados.zip").use{HybridBackupStreams.copy(it,null,data.getLong("sizeBytes"),data.getString("sha256"),stop)}
@@ -245,7 +245,14 @@ class BackupV2RestorePlugin : Plugin() {
             external.put(JSONObject().put("archivePath",path).put("sizeBytes",observed.size).put("sha256",observed.sha256))
             progress(bytes,index+1,files.size)
         }
-        return JSONObject().put("zip",evidence(zip.copy(complete=complete))).put("completion",fresh).put("external",external).put("markerVerified",true)
+        var journeyVerified=false
+        fresh.optJSONObject("journey")?.let {j->if(complete){
+            val id=operation(call);val group=JourneyReadResources(id,streams)
+            try{val folder=HybridBackupFolder(context,source.folder.root,wrapInput={group.wrap(it)})
+                JourneyJsonl.verify(j,{folder.input(it)}){if(stop())throw StorageFailure("CANCELLED")};journeyVerified=true
+            }finally{group.close()}
+        }}
+        return JSONObject().put("zip",evidence(zip.copy(complete=complete))).put("completion",fresh).put("external",external).put("markerVerified",true).put("journeyVerified",journeyVerified)
     }
     @PluginMethod fun prepareHybrid(call:PluginCall)=async(call){
         val id=operation(call);val token=call.getString("sourceToken")?:""
@@ -271,6 +278,31 @@ class BackupV2RestorePlugin : Plugin() {
         val id=operation(call);val copy=cached[id]?:throw StorageFailure("INVALID_REFERENCE");BackupRestoreInspection.assertOwned(copy)
         hybridEvidence(call,copy,true,{stops[id]?.get()==true}){bytes,files,total->notifyListeners("inspectionProgress",JSObject().put("operationId",id).put("bytes",bytes).put("files",files).put("totalFiles",total))}
     }
+    private data class JourneyCursor(val source:HybridRestoreSource,val rows:Iterator<Pair<String,JSONObject>>,val resources:JourneyReadResources)
+    private val journeyCursors=ConcurrentHashMap<String,JourneyCursor>()
+    @PluginMethod fun openJourney(call:PluginCall)=async(call){
+        val source=executionCache[call.getString("sourceToken")]?.hybrid?:throw StorageFailure("INVALID_REFERENCE")
+        val fresh=source.folder.json("backup-completo.json");HybridBackupMarker.verify(fresh)
+        if(fresh.optInt("formatVersion")!=4||HybridBackupMarker.digest(fresh)!=source.identity)throw StorageFailure("SOURCE_CHANGED")
+        val id="inspection-"+UUID.randomUUID().toString();stops[id]=AtomicBoolean(false)
+        val resources=JourneyReadResources(id,streams)
+        val folder=HybridBackupFolder(context,source.folder.root,wrapInput={resources.wrap(it)})
+        val iterator=JourneyJsonl.rows(fresh.getJSONObject("journey"),{folder.input(it)}){if(stops[id]?.get()!=false)throw StorageFailure("CANCELLED")}.iterator()
+        journeyCursors[id]=JourneyCursor(source,iterator,resources)
+        JSONObject().put("cursorToken",id)
+    }
+    @PluginMethod fun readJourney(call:PluginCall)=async(call){
+        val id=call.getString("cursorToken");val cursor=journeyCursors[id]?:throw StorageFailure("INVALID_REFERENCE")
+        if(cursor.rows.hasNext()){val (kind,row)=cursor.rows.next();JSONObject().put("done",false).put("row",JSONObject().put("kind",kind).put("value",row))}
+        else {
+            if(HybridBackupMarker.digest(cursor.source.folder.json("backup-completo.json"))!=cursor.source.identity)throw StorageFailure("SOURCE_CHANGED")
+            cursor.resources.close();journeyCursors.remove(id);stops.remove(id);JSONObject().put("done",true)
+        }
+    }
+    @PluginMethod fun closeJourney(call:PluginCall)=async(call){
+        val id=call.getString("cursorToken")?:throw StorageFailure("INVALID_REFERENCE")
+        journeyCursors[id]?.resources?.close();journeyCursors.remove(id);stops.remove(id);JSONObject()
+    }
     /** Only the already inspected legacy source, through the existing local WebView file server.
      * Digital payloads never cross this API; no arbitrary path/URI input or Base64 ZIP. */
     @PluginMethod fun legacySource(call: PluginCall) = async(call) {
@@ -295,6 +327,7 @@ class BackupV2RestorePlugin : Plugin() {
     }
     override fun handleOnDestroy() {
         stops.values.forEach { it.set(true) };streams.values.forEach { try{it.close()}catch(_:Exception){} }
+        journeyCursors.values.forEach{runCatching{it.resources.close()}};journeyCursors.clear()
         io.shutdown();sources.clear();hybridSources.clear();super.handleOnDestroy()
     }
 }

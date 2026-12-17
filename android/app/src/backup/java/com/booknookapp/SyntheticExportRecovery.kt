@@ -47,14 +47,14 @@ internal class SyntheticExportRecovery(private val context: Context, private val
         BackupExportRecoveryPolicy.protected(r.optString("sourceTargetId")), audited(r), verified[r.getString("operationId")] == sha(r),
         IsolatedRestoreEnvironment.ordinary(context), primary == null)
     private fun decision(r:JSONObject,f:BackupExportRecoveryPolicy.Facts):BackupExportRecoveryPolicy.Decision {
-        if(r.optInt("formatVersion")!=3)return BackupExportRecoveryPolicy.decide(f)
+        if(r.optInt("formatVersion") !in 3..4)return BackupExportRecoveryPolicy.decide(f)
         if(f.active)return BackupExportRecoveryPolicy.Decision("ACTIVE_OPERATION")
         if(f.protected)return BackupExportRecoveryPolicy.Decision("HISTORICAL_READ_ONLY")
         if(!BackupExportRecoveryPolicy.pending(f))return BackupExportRecoveryPolicy.Decision("RESOLVED")
         return BackupExportRecoveryPolicy.Decision(if(f.verifiedNow)"VERIFIED_NOW" else "NEEDS_REVIEW",
             listOf("inspect","verify","close")+(if(f.verifiedNow)listOf("reconcile") else emptyList()))
     }
-    fun exportAllowed(rows: List<JSONObject>) = rows.none { if(it.optInt("formatVersion")==3)it.optString("stage")!="completed"&&!HybridBackupCleanup.resolved(it)
+    fun exportAllowed(rows: List<JSONObject>) = rows.none { if(it.optInt("formatVersion") in 3..4)it.optString("stage")!="completed"&&!HybridBackupCleanup.resolved(it)
         else BackupExportRecoveryPolicy.pending(facts(it,true,false)) }
     private fun records(files: AndroidMetadataFiles, target: String): List<JSONObject> = files.keys().map { key ->
         val r = JSONObject(String(files.read(key) ?: throw BackupZipProof.Failure("RECOVERY_REQUIRED")))
@@ -88,7 +88,7 @@ internal class SyntheticExportRecovery(private val context: Context, private val
                 demand(!busy,"CONFLICT")
                 demand(!BackupExportRecoveryPolicy.protected(target),"HISTORICAL_READ_ONLY")
                 val r = rows.singleOrNull { it.getString("operationId") == operationId } ?: throw BackupZipProof.Failure("RECOVERY_REQUIRED")
-                demand(current(r)||r.optInt("formatVersion")==3&&action=="close","SOURCE_REVIEW_REQUIRED")
+                demand(current(r)||r.optInt("formatVersion") in 3..4&&action=="close","SOURCE_REVIEW_REQUIRED")
                 val digest = sha(r)
                 val event = r.optJSONArray("recoveryAudit")?.optJSONObject(0)
                 // Repeated delivery of the SAME confirmed decision is a read, including after reopening.
@@ -141,7 +141,7 @@ internal class SyntheticExportRecovery(private val context: Context, private val
                     .put("integrity",if(f.verifiedNow) "verified" else if(f.receipt) "recorded" else "unknown")
                     .put("externalState",observations[r.getString("operationId")] ?: "unchecked").put("hasReceipt",f.receipt)
                     .put("active",busy).put("lease",if(busy) "busy" else "free").put("reason",error ?: d.reason)
-                    .put("actions",JSONArray(if(error != null) d.actions.filter { it in (if(r.optInt("formatVersion")==3)setOf("verify","inspect","close") else setOf("verify","inspect","retire")) } else d.actions))
+                    .put("actions",JSONArray(if(error != null) d.actions.filter { it in (if(r.optInt("formatVersion") in 3..4)setOf("verify","inspect","close") else setOf("verify","inspect","retire")) } else d.actions))
                     .put("journalSha256",sha(r)).put("auditCount",r.optJSONArray("recoveryAudit")?.length() ?: 0)
                     .put("decidedAt",r.optJSONArray("recoveryAudit")?.optJSONObject(0)?.optLong("at",0) ?: 0)
             }
@@ -153,7 +153,7 @@ internal class SyntheticExportRecovery(private val context: Context, private val
     private val observations = mutableMapOf<String,String>()
     private fun observe(r: JSONObject) {
         val id=r.getString("operationId")
-        if(r.optInt("formatVersion")==3){
+        if(r.optInt("formatVersion") in 3..4){
             try {HybridBackupFolder(context,Uri.parse(r.getString("destination"))).children(Uri.parse(r.getString("destination")));observations[id]="present-unconfirmed";verificationErrors.remove(id)}
             catch(_:Exception){observations[id]="inaccessible";verificationErrors[id]="NEEDS_REVIEW"};return
         }
@@ -170,7 +170,7 @@ internal class SyntheticExportRecovery(private val context: Context, private val
         }
     }
     private fun verify(r: JSONObject, catalog: SyntheticExportCatalog?) {
-        if(r.optInt("formatVersion")==3){
+        if(r.optInt("formatVersion") in 3..4){
             val report=r.optJSONObject("verificationReceipt")?:r.optJSONObject("hybridPendingReport")?:throw StorageFailure("RECOVERY_REQUIRED")
             HybridBackupWriter.verify(HybridBackupFolder(context,Uri.parse(r.getString("destination"))),report.getJSONObject("completion"))
             observations[r.getString("operationId")]="receipt-verified";return

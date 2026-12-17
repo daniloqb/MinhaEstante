@@ -36,7 +36,7 @@ export interface RestoreIdentities {
 export interface RestoreCommitReceipt {
   readonly version: 1;
   readonly operationId: string;
-  readonly sourceVersion?: 1 | 2 | 3;
+  readonly sourceVersion?: 1 | 2 | 3 | 4;
   readonly source: RestoreSourceIdentity;
   readonly planDigest: string;
   readonly domainDigest: string;
@@ -48,7 +48,7 @@ export interface RestoreExecutionRecord {
   readonly operationId: string;
   readonly backupId: string;
   /** Absent on historical v2 journals. */
-  readonly sourceVersion?: 1 | 2 | 3;
+  readonly sourceVersion?: 1 | 2 | 3 | 4;
   readonly source: RestoreSourceIdentity;
   readonly planDigest: string;
   readonly targetDigest: string;

@@ -1,3 +1,7 @@
+import {journeyCounts,insertJourneyRow} from '../../../backupHybrid/journey/database';
+import {JourneyFingerprint,stableJson} from '../../../backupHybrid/journey/codec';
+import type {JourneyRecord} from '../../../backupHybrid/journey/contracts';
+import { restorePersonalEntryData } from '../../../../journey/backup';
 import {insertOmittedMedia,readOmittedMedia} from '../../../backupHybrid/omitted';
 import {insertTracking,readTrackings} from '../../../../reader/ReadingTracking';
 import type { IDatabaseService } from '../../../../database/types';
@@ -27,19 +31,20 @@ async function empty(tx: IDatabaseService) {
     const rows = await tx.query<{count:number}>(`SELECT COUNT(*) as count FROM ${table};`);
     demand(rows.length===1 && Number(rows[0].count)===0,'TARGET_NOT_EMPTY');
   }
+  demand(Object.values(await journeyCounts(tx)).every(n=>n===0),'TARGET_NOT_EMPTY');
   demand((await readTrackings(tx)).length===0 && (await readOmittedMedia(tx)).length===0,'TARGET_NOT_EMPTY');
 }
 async function snapshot(db: IDatabaseService): Promise<RestoreCatalogSnapshot> {
-  const work = async (tx: IDatabaseService, revision?: number) => ({...await readCatalogInTransaction(tx),...(revision===undefined?{}:{domainRevision:revision})});
+  const work = async (tx: IDatabaseService, revision?: number) => ({...await readCatalogInTransaction(tx,undefined,'summary'),...(revision===undefined?{}:{domainRevision:revision})});
   if (db.readInSnapshot) return db.readInSnapshot(work);
   return db.runInTransaction(async tx => { demand(tx,'TRANSACTION_UNAVAILABLE'); return work(tx); });
 }
 async function write(scope: RestoreImportContext, record: RestoreExecutionRecord, i: BackupV2RestoreInspection,
-  checkpoint?: (point:string)=>Promise<void>): Promise<RestoreCommitReceipt> {
+  checkpoint?: (point:string)=>Promise<void>, journeyReader?: (i:BackupV2RestoreInspection)=>AsyncIterable<JourneyRecord>): Promise<RestoreCommitReceipt> {
   const tx=scope.db;
   await checkpoint?.('commit-start');
   await empty(tx);
-  demand(await restoreCatalogDigest(await readCatalogInTransaction(tx))===record.targetDigest,'CATALOG_CHANGED');
+  demand(await restoreCatalogDigest(await readCatalogInTransaction(tx,undefined,'summary'))===record.targetDigest,'CATALOG_CHANGED');
   const content=restoreContent(i);
   demand(i.validation==='verified' && content && content.sourceVersion===(record.sourceVersion??2) && i.source?.sha256===record.source.sha256,'SOURCE_CHANGED');
   const identities: RestoreIdentities={books:{},attachments:{},positions:{},sessions:{},progress:{}};
@@ -66,12 +71,12 @@ async function write(scope: RestoreImportContext, record: RestoreExecutionRecord
   }
   for(const row of content.reading.readerPositions) {
     const id=localId(),attachmentId=identities.attachments[row.attachmentId];
-    if(content.sourceVersion===3 && !attachmentId)continue;
+    if(content.sourceVersion>=3 && !attachmentId)continue;
     demand(attachmentId,'INVALID_REFERENCE');
     await new ReaderPositionRepository(tx).importRestored({...row,id,attachmentId},scope);
     Object.defineProperty(identities.positions,row.id,{value:id,enumerable:true});
   }
-  if(content.sourceVersion===3)for(const media of content.media)if(media.state==='omitted') {
+  if(content.sourceVersion>=3)for(const media of content.media)if(media.state==='omitted') {
     const {state:_state,reason:_reason,...attachment}=media;
     await insertOmittedMedia(tx,{id:media.id,bookId:identities.books[media.bookUuid],attachment,position:content.reading.readerPositions.find(p=>p.attachmentId===media.id)??null});
   }
@@ -88,29 +93,42 @@ async function write(scope: RestoreImportContext, record: RestoreExecutionRecord
   for(const {bookUuid,...row} of content.reading.tracking??[]) {
     await insertTracking(tx,{...row,id:localId(),bookId:identities.books[bookUuid],attachmentId:row.attachmentId?identities.attachments[row.attachmentId]??null:null});
   }
+  if (content.reading.journey) await restorePersonalEntryData(tx,content.reading.journey,scope);
+  if(i.format==='hybrid'&&i.manifest&&'formatVersion' in i.manifest&&i.manifest.formatVersion===4){
+    demand(journeyReader&&i.manifest.journey,'JOURNEY_SOURCE_REQUIRED');const fingerprint=new JourneyFingerprint();
+    for await(const row of journeyReader(i)){await checkpoint?.('commit-journey');fingerprint.add(row);await insertJourneyRow(tx,row);}
+    const j=i.manifest.journey;
+    demand(stableJson(fingerprint.finish())===stableJson({entries:j.entries,entryBooks:j.entryBooks,entryLinks:j.entryLinks,contentSha256:j.contentSha256}),'JOURNEY_INCOMPLETE');
+  }
   await checkpoint?.('commit-before-marker');
-  const persisted=await readCatalogInTransaction(tx);
+  const persisted=await readCatalogInTransaction(tx,undefined,'summary');
   demand(persisted.books.length===i.books.length && persisted.attachments.length===content.media.filter(m=>m.state==='included').length
-    && persisted.positions.length===content.reading.readerPositions.filter(p=>content.sourceVersion!==3||identities.attachments[p.attachmentId]).length && persisted.sessions.length===content.reading.sessions.length
+    && persisted.positions.length===content.reading.readerPositions.filter(p=>content.sourceVersion<3||identities.attachments[p.attachmentId]).length && persisted.sessions.length===content.reading.sessions.length
     && persisted.progress.length===content.reading.progress.length && (persisted.tracking?.length??0)===(content.reading.tracking?.length??0),'DOMAIN_INCOMPLETE');
+  if(i.format==='hybrid'&&i.manifest&&'journey' in i.manifest&&i.manifest.formatVersion===4){
+    const j=i.manifest.journey!;
+    demand(stableJson(persisted.journeySummary??new JourneyFingerprint().finish())===stableJson({entries:j.entries,entryBooks:j.entryBooks,entryLinks:j.entryLinks,contentSha256:j.contentSha256}),'JOURNEY_PERSISTENCE_MISMATCH');
+    await checkpoint?.('commit-journey-verified');
+  }
+  if(content.sourceVersion<4)demand((persisted.journeySummary?.entries??0)===(content.reading.journey?.entries.length??0) && (persisted.journeySummary?.entryBooks??0)===(content.reading.journey?.entryBooks.length??0) && (persisted.journeySummary?.entryLinks??0)===(content.reading.journey?.entryLinks.length??0),'DOMAIN_INCOMPLETE');
   return {version:1,operationId:record.operationId,...(record.sourceVersion?{sourceVersion:record.sourceVersion}:{}),source:record.source,planDigest:record.planDigest,
     domainDigest:await restoreCatalogDigest(persisted),stagingDigest:await stagingDigest(record),identities};
 }
 
 export class WebRestoreDomain implements RestoreDomain {
-  constructor(private readonly db: WebPersistentDatabaseAdapter) {}
+  constructor(private readonly db: WebPersistentDatabaseAdapter, private readonly journeyReader?: (i:BackupV2RestoreInspection)=>AsyncIterable<JourneyRecord>) {}
   async assertAvailable() { /* The optional receipt travels inside the existing atomic snapshot. */ }
   read() { return snapshot(this.db); }
   async assertEmpty() { await this.db.readInSnapshot(empty); }
   marker(id:string) { return this.db.getRestoreReceipt<RestoreCommitReceipt>(id); }
   commit(r:RestoreExecutionRecord,i:BackupV2RestoreInspection,point?:(p:string)=>Promise<void>) {
     demand(r.targetRevision!==null,'REVISION_REQUIRED');
-    return this.db.commitRestore(r.operationId,r.targetRevision,tx=>RestoreImportContext.inPrivateSnapshot(tx,scope=>write(scope,r,i,point)));
+    return this.db.commitRestore(r.operationId,r.targetRevision,tx=>RestoreImportContext.inPrivateSnapshot(tx,scope=>write(scope,r,i,point,this.journeyReader)));
   }
 }
 /** No schema creation. Missing receipt support blocks BEFORE staging, especially on existing Android databases. */
 export class SqlRestoreDomain implements RestoreDomain {
-  constructor(private readonly db: IDatabaseService) {}
+  constructor(private readonly db: IDatabaseService, private readonly journeyReader?: (i:BackupV2RestoreInspection)=>AsyncIterable<JourneyRecord>) {}
   async assertAvailable() {
     const rows=await this.db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'restore_commit_receipts';");
     demand(rows.length===1,'ATOMIC_MARKER_UNAVAILABLE');
@@ -124,7 +142,7 @@ export class SqlRestoreDomain implements RestoreDomain {
   }
   commit(r:RestoreExecutionRecord,i:BackupV2RestoreInspection,point?:(p:string)=>Promise<void>) {
     return RestoreImportContext.run(this.db,async scope=>{
-      const receipt=await write(scope,r,i,point);
+      const receipt=await write(scope,r,i,point,this.journeyReader);
       await scope.db.execute('INSERT INTO restore_commit_receipts (operation_id, receipt_json) VALUES (?, ?);',[r.operationId,JSON.stringify(receipt)]);
       return receipt;
     });

@@ -21,6 +21,7 @@ internal class SyntheticBackupExportPlugin : BackupV2ExportPlugin() {
     private val recovery by lazy { SyntheticExportRecovery(context,{storage},exportContextId,{session != null || activeOperation() != null}) }
     private val storage get() = bridge.getPlugin("DigitalLibraryStorage").instance as DigitalLibraryStoragePlugin
     override val maxBytes get() = BackupCapacity.TOTAL
+    override val journeyDatabase get()=current().catalog.database
     override val leaseTarget get()=current().target
     override val root get() = File(context.cacheDir,"synthetic-backup-export/${current().target}").also { it.mkdirs() }
     override val receipts get(): AndroidMetadataFiles {
@@ -171,7 +172,7 @@ internal class SyntheticBackupExportPlugin : BackupV2ExportPlugin() {
                         row.optString("state")=="included" && row.optString("id")==source.getString("attachmentId")
                             && row.optString("bookUuid")==source.getString("bookUuid") && row.optString("archivePath")==path }==1,"OWNERSHIP_MISMATCH")
                     val category=if(source.getString("type")=="ebook") "ebooks" else "audiobooks"
-                    val expected=if(manifest.optInt("formatVersion")==3) "arquivos/${if(category=="ebooks")"ebooks" else "audiolivros"}/${source.getString("sha256")}.${source.getString("format")}" else "media/$category/${source.getString("attachmentId")}.${source.getString("format")}"
+                    val expected=if(manifest.optInt("formatVersion") in 3..4) "arquivos/${if(category=="ebooks")"ebooks" else "audiolivros"}/${source.getString("sha256")}.${source.getString("format")}" else "media/$category/${source.getString("attachmentId")}.${source.getString("format")}"
                     demand(path==expected,"OWNERSHIP_MISMATCH")
                     c.media(source).use { }
                 }

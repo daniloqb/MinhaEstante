@@ -1,5 +1,5 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
-const fake=vi.hoisted(()=>({selection:{version:1 as const,active:'original',generation:0,previous:undefined as string|undefined},db:undefined as any,bootstrap:vi.fn(),activate:vi.fn(),native:true,fail:false,databases:new Map<string,any>(),startEmpty:vi.fn(),unknownDelete:false}));
+const fake=vi.hoisted(()=>({selection:{version:1 as const,active:'original',generation:0,previous:undefined as string|undefined},db:undefined as any,bootstrap:vi.fn(),activate:vi.fn(),native:true,fail:false,databases:new Map<string,any>(),startEmpty:vi.fn(),close:vi.fn(),unknownDelete:false}));
 vi.mock('@capacitor/core',async original=>{
   const actual=await original<typeof import('@capacitor/core')>();
   return{...actual,Capacitor:{...actual.Capacitor,isNativePlatform:()=>false,getPlatform:()=>fake.native?'android':'web',isPluginAvailable:()=>true},
@@ -12,22 +12,30 @@ vi.mock('@capacitor/core',async original=>{
         fake.databases.delete(request.id);return{status:'success',value:{deleted:true,bytesRemoved:100}};},
       startEmpty:async(request:any)=>{fake.startEmpty(request);if(fake.fail)return{status:'error',code:'OPERATION_CONFLICT'};
         if(request.expectedActive!==fake.selection.active||request.expectedGeneration!==fake.selection.generation)return{status:'error',code:'STALE_SELECTION'};
-        const empty=new fake.db.constructor();await empty.initialize();fake.databases.set(C,empty);
+        const empty=new fake.db.constructor();empty.migratePersonalEntries=async()=>{};await empty.initialize();fake.databases.set(C,empty);
         fake.selection={version:1,active:C,previous:fake.selection.active,generation:fake.selection.generation+1};return{status:'success',value:{selection:{...fake.selection}}};},
       activate:async(request:any)=>{fake.activate(request);if(fake.fail)return{status:'error',code:'OPERATION_CONFLICT'};
         if(request.expectedActive!==fake.selection.active||request.expectedGeneration!==fake.selection.generation)return{status:'error',code:'STALE_SELECTION'};
         fake.selection={version:1,active:request.id,previous:fake.selection.active,generation:fake.selection.generation+1};return{status:'success',value:{selection:{...fake.selection}}};},
     }:actual.registerPlugin(name)};
 });
-vi.mock('../services/storage/backupV2/restore/execution/android/runtime',()=>({createIsolatedAndroidRestore:async(id:string)=>({db:fake.databases.get(id)??fake.db})}));
+vi.mock('../services/storage/backupV2/restore/execution/android/runtime',()=>({createIsolatedAndroidRestore:async(id:string)=>({db:fake.databases.get(id)??fake.db,close:fake.close})}));
 const C='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const B='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const book={origem:'manual' as const,titulo:'Synthetic B',autores:[],generos:[],formato:'fisico' as const,tenho_fisico:true,status_leitura:'nenhum' as const,dataCadastro:1,dataAtualizacao:1};
 beforeEach(async()=>{vi.resetModules();vi.stubGlobal('__ATTACHMENTS_DEV_BUILD__',true);fake.selection={version:1,active:'original',generation:0,previous:undefined};fake.native=true;fake.fail=false;fake.databases.clear();fake.unknownDelete=false;vi.clearAllMocks();
-  const{WebInMemoryDatabaseAdapter}=await import('../services/database/databaseService');fake.db=new WebInMemoryDatabaseAdapter();await fake.db.initialize();
+  const{WebInMemoryDatabaseAdapter}=await import('../services/database/databaseService');fake.db=new WebInMemoryDatabaseAdapter();fake.db.migratePersonalEntries=async()=>{};await fake.db.initialize();
 });
 async function activate(id:string){const{activateLibrary}=await import('../services/library/androidLibrary');return activateLibrary({summary:{id,kind:id==='original'?'original':'restored',available:true,integrity:'verified',revision:'checked'},books:[],attachments:0,positions:0,sessions:0,progress:0},{...fake.selection},()=>{});}
 describe('DEV library activation (simulated native bridge, real repositories)',()=>{
+  it('releases the selected native runtime if its additive personal migration fails before binding',async()=>{
+    fake.selection.active=B;fake.db.migratePersonalEntries=vi.fn().mockRejectedValue(new Error('SYNTHETIC_MIGRATION_FAILURE'));
+    const {resolveStartupLibrary}=await import('../services/library/androidLibrary');
+    await expect(resolveStartupLibrary()).rejects.toThrow('SYNTHETIC_MIGRATION_FAILURE');
+    expect(fake.close).toHaveBeenCalledOnce();
+    expect((await import('../services/library/activeCatalog')).activeCatalogId()).toBe('original');
+    expect(fake.selection.active).toBe(B);
+  });
   it('deletes only the confirmed inactive identity and resumes the active catalog after native acknowledgement',async()=>{
     fake.selection.active=B;fake.databases.set(C,{});
     const{bookRepository}=await import('../services/database/bookRepository');await bookRepository.insert({...book,titulo:'Active preserved'});

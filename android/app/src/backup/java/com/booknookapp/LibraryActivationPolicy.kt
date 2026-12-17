@@ -4,10 +4,9 @@ package com.booknookapp
 internal object LibraryActivationPolicy {
     val monitor = Any()
     @Volatile var switching = false
-    // Isolated restore installs the complete generated v2 DDL directly. Unlike the
-    // migrated original, those owned targets legitimately have an empty history table.
-    fun schemaVersion(restored: Boolean, version: Int) = version==2 || !restored && version==0
-    fun schemaHistory(restored: Boolean, versions: Set<Int>) = versions==setOf(1,2) || restored && versions.isEmpty()
+    // Old isolated v2 catalogs can have empty history. V3 is migrated only on activation.
+    fun schemaVersion(restored: Boolean, version: Int) = version in setOf(2,3) || !restored && version==0
+    fun schemaHistory(restored: Boolean, versions: Set<Int>) = versions==setOf(1,2) || versions==setOf(1,2,3) || restored && (versions.isEmpty() || versions==setOf(3))
     fun selection(active: String, expected: String, generation: Long, expectedGeneration: Long, confirmed: Boolean) {
         if (!confirmed) throw StorageFailure("EXPLICIT_INTENT_REQUIRED")
         if (active != expected || generation != expectedGeneration) throw StorageFailure("STALE_SELECTION")

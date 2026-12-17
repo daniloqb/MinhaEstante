@@ -164,3 +164,16 @@ export interface IDatabaseService {
   runIsolatedInTransaction?<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
+
+// Personal rows use stable UUIDs; the physical database is their catalog owner.
+export interface DbPersonalEntryRow {
+  uuid: string; type: string; body: string; created_at: number; updated_at: number;
+  is_favorite: number; tags_json: string; open_question: number; home_eligible: number;
+  source_attribution_json: string | null; reading_anchor_json: string | null;
+}
+export interface DbEntryBookRow {
+  uuid: string; entry_uuid: string; book_id: number; book_uuid: string; is_primary: number; created_at: number;
+}
+export interface DbEntryLinkRow {
+  uuid: string; source_uuid: string; target_uuid: string; relation: string; created_at: number;
+}

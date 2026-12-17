@@ -4,7 +4,7 @@ import {activeCatalogId,restoredCatalogActive} from '../../library/activeCatalog
 import {scopedCatalogStorageBridge} from '../../library/RestoredSafStorageProvider';
 import {AndroidSafPlugin} from '../digital/android/bridge';
 import {BackupCatalogRepository} from '../backupV2/export/catalog';
-import {prepareHybridExport,snapshotDigest} from '../backupV2/export/prepare';
+import {prepareScalableHybridExport,snapshotDigest} from '../backupV2/export/prepare';
 import {readExportCover} from '../backupV2/export/runtime';
 import {exportLock} from '../backupV2/export/BackupV2ExportCoordinator';
 import {ExportFailure,checkCancelled} from '../backupV2/export/types';
@@ -23,6 +23,7 @@ export interface HybridProgress {stage:string;bytesProcessed:number;totalBytes:n
 export interface HybridReport {status:'completed';completion:BackupCompletion;metrics:Record<string,number|boolean|null>}
 type Reply<T>={status:'success';value:T}|{status:'error';code:string;operationStarted?:boolean};
 interface HybridExportBridge {
+ prepareJourney(r:object):Promise<Reply<import('./journey/contracts').JourneyDescriptor>>;
  selectHybridDestination(r:object):Promise<Reply<{destinationSpaceKnown:boolean}>>;
  stageMetadata(r:object):Promise<Reply<unknown>>;
  writeHybrid(r:object):Promise<Reply<unknown>>;
@@ -41,7 +42,8 @@ async function base64(blob:Blob){const bytes=new Uint8Array(await blob.arrayBuff
 export async function exportHybrid(options:DigitalBackupOptions,signal:AbortSignal,onProgress:(p:HybridProgress)=>void){
  return exportLock(async()=>{
   const started=performance.now();let selectionMs=0,preparationStarted=started;
-  const db=DatabaseService.getInstance(),catalogId=activeCatalogId(),release=db.beginLibraryInteraction();
+  const db=DatabaseService.getInstance();await db.initialize();
+  const catalogId=activeCatalogId(),release=db.beginLibraryInteraction();
   let credentials:{targetId:string;sessionToken:string}|undefined,listener:PluginListenerHandle|undefined,operationId:string|undefined,selected=false,preparationMs=0,cancellation:Promise<unknown>|undefined;
   const restored=restoredCatalogActive(),native=restored?NativeSyntheticExport as unknown as HybridExportBridge:NativeHybridExport;
   const request=(r:object)=>({...r,...credentials});
@@ -50,10 +52,10 @@ export async function exportHybrid(options:DigitalBackupOptions,signal:AbortSign
   const measured=(report:HybridReport)=>({...report,metrics:hybridExportMetrics(report.metrics,preparationMs,performance.now()-started,selectionMs)});
   try{checkCancelled(signal);
    if(restored){const opened=value(await NativeSyntheticExport.openSource({targetId:catalogId}));credentials={targetId:catalogId,sessionToken:opened.sessionToken};}
-   await current();const catalog=new BackupCatalogRepository(db),snapshot=await catalog.read(signal);
-   const plan=await prepareHybridExport(snapshot,options,async book=>credentials?value(await NativeSyntheticExport.coverMetadata({...credentials,bookUuid:book.uuid!})).cover:readExportCover(book),`backup-${crypto.randomUUID()}`,signal);
-   const revalidate=async()=>{await current();if(await snapshotDigest(await catalog.read(signal))!==plan.snapshotDigest)throw new ExportFailure('CONFLICT');};
-   await revalidate();checkCancelled(signal);operationId=plan.manifest.backupId;
+   await current();const catalog=new BackupCatalogRepository(db,undefined,undefined,'none'),snapshot=await catalog.read(signal);
+   const sourceDigest=await snapshotDigest(snapshot);
+   const revalidate=async()=>{await current();if(await snapshotDigest(await catalog.read(signal))!==sourceDigest)throw new ExportFailure('CONFLICT');};
+   operationId=`backup-${crypto.randomUUID()}`;
    preparationMs=performance.now()-preparationStarted;
    onProgress({stage:'selecting',bytesProcessed:0,totalBytes:null,filesProcessed:0,totalFiles:null});
    const selectionStarted=performance.now();
@@ -61,6 +63,8 @@ export async function exportHybrid(options:DigitalBackupOptions,signal:AbortSign
    selectionMs=performance.now()-selectionStarted;preparationStarted=performance.now();
    selected=response.status==='success'||response.operationStarted===true;
    const destination=value(response);checkCancelled(signal);
+   const journey=value(await native.prepareJourney(request({operationId})));checkCancelled(signal);
+   const plan=await prepareScalableHybridExport(snapshot,journey,options,async book=>credentials?value(await NativeSyntheticExport.coverMetadata({...credentials,bookUuid:book.uuid!})).cover:readExportCover(book),operationId,signal);
    onProgress({stage:'preparing',bytesProcessed:0,totalBytes:plan.totalBytes,filesProcessed:0,totalFiles:plan.payloads.length,destinationSpaceKnown:destination.destinationSpaceKnown});
    for(const source of plan.payloads){checkCancelled(signal);if(!source.blob)continue;
     const data=source.archivePath.endsWith('.json')?{text:await source.blob.text()}:{base64:await base64(source.blob)};
@@ -92,7 +96,8 @@ export {inspectHybridFolder,releaseHybridSource};
 /** Called only after the verified preview and explicit confirmation. Never prepares a target during folder selection. */
 export async function restoreHybrid(source:string,signal:AbortSignal,onProgress:(p:HybridProgress)=>void,onTarget:(id:string)=>void){
  return exportLock(async()=>{
- const release=DatabaseService.getInstance().beginLibraryInteraction();let runtime:Awaited<ReturnType<typeof createIsolatedAndroidRestore>>|undefined;
+ const db=DatabaseService.getInstance();await db.initialize();
+ const release=db.beginLibraryInteraction();let runtime:Awaited<ReturnType<typeof createIsolatedAndroidRestore>>|undefined;
  try{const status=await hybridRestoreStatus();if(status.active||status.pending.length)throw new ExportFailure('RECOVERY_REQUIRED');
   const saf=restoredCatalogActive()?scopedCatalogStorageBridge(AndroidSafPlugin,activeCatalogId()):AndroidSafPlugin;
   const config=await saf.getConfiguration();
@@ -112,7 +117,7 @@ export async function recoverHybridOperations(){return exportLock(async()=>{
  value(await NativeHybridExport.recoverHybridOperations());
  const status=await hybridRestoreStatus();if(status.active)throw new ExportFailure('CONFLICT');
  for(const pending of status.pending){
-  const runtime=await createIsolatedAndroidRestore(pending.targetId,undefined,'dev-isolated',pending.record.sourceVersion===3?'hybrid':'zip');
+  const runtime=await createIsolatedAndroidRestore(pending.targetId,undefined,'dev-isolated',(pending.record.sourceVersion??2)>=3?'hybrid':'zip');
   try{const result=await runtime.cancelInterrupted(pending.record.operationId);if(result.state!=='RECONCILED'&&result.state!=='CANCELLED')throw new ExportFailure('RECOVERY_REQUIRED');}
   finally{await runtime.close();}
  }

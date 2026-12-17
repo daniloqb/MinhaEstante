@@ -23,7 +23,7 @@ internal class CurrentLibraryCatalog(private val context: Context, val target: S
     fun validateOrigin() {
         val persisted=files.read(SyntheticExportCatalog.sha("activation-origin".toByteArray())) ?: throw StorageFailure("RECOVERY_REQUIRED")
         demand(canonical(JSONObject(String(persisted)))==canonical(origin),"RECOVERY_REQUIRED")
-        demand(origin.optInt("version")==1 && origin.optInt("sourceVersion") in 1..3 && origin.optString("targetId")==target)
+        demand(origin.optInt("version")==1 && origin.optInt("sourceVersion") in 1..4 && origin.optString("targetId")==target)
         val journal=SyntheticExportCatalog.metadata(File(identity.root,"journal"))
         val records=journal.keys().map { JSONObject(String(journal.read(it) ?: throw StorageFailure("RECOVERY_REQUIRED"))) }
         demand(origin.getString("journalDigest")==digest(JSONArray(records)),"RECOVERY_REQUIRED")

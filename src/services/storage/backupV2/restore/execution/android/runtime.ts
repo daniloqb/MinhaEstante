@@ -1,8 +1,8 @@
 import {HYBRID_LIMITS} from '../../../../backupHybrid/contracts';
-import {inspectHybridFolder} from '../../../../backupHybrid/inspection';
+import {readNativeJourney,inspectHybridFolder} from '../../../../backupHybrid/inspection';
 import {Capacitor,registerPlugin} from '@capacitor/core';
 import type {SQLiteConnection} from '@capacitor-community/sqlite';
-import {AsyncMutex,NativeSQLiteDatabaseAdapter,nativeSQLiteRegistry} from '../../../../../database/databaseService';
+import {CURRENT_DB_VERSION,AsyncMutex,NativeSQLiteDatabaseAdapter,nativeSQLiteRegistry} from '../../../../../database/databaseService';
 import type {IDatabaseService} from '../../../../../database/types';
 import type {DurableRecordStore} from '../../../../web/IndexedDbStore';
 import {BackupV2RestorePlanner} from '../../BackupV2RestorePlanner';
@@ -60,7 +60,7 @@ export function validateBoundedNativePlan(plan:BackupV2RestorePlan,i:BackupV2Res
   demand(plan.blockers.every(b=>b.code==='UNKNOWN_SPACE') && plan.space.privateBudgetState==='sufficient'
     && plan.space.destinationBudgetState!=='insufficient','PLAN_BLOCKED');
   const content=restoreContent(i);
-  demand(plan.source && plan.source.sizeBytes<=ANDROID_BACKUP_CAPACITY.maxZipBytes && plan.totalUncompressedBytes<=(content?.sourceVersion===3?HYBRID_LIMITS.maxTotalBytes:ANDROID_SYNTHETIC_LIMIT)
+  demand(plan.source && plan.source.sizeBytes<=ANDROID_BACKUP_CAPACITY.maxZipBytes && plan.totalUncompressedBytes<=((content?.sourceVersion??0)>=3?HYBRID_LIMITS.maxTotalBytes:ANDROID_SYNTHETIC_LIMIT)
     && content && content.fileCount<=ANDROID_BACKUP_CAPACITY.maxFiles,'LIMIT_EXCEEDED');
 }
 
@@ -86,7 +86,7 @@ export async function createIsolatedAndroidRestore(targetId:string,checkpoint?:(
       const existing=(await sqliteConnections.isConnection(proof.databaseName,false)).result;
       const connection=existing
         ? await sqliteConnections.retrieveConnection(proof.databaseName,false)
-        : await sqliteConnections.createConnection(proof.databaseName,false,'no-encryption',2,false);
+        : await sqliteConnections.createConnection(proof.databaseName,false,'no-encryption',CURRENT_DB_VERSION,false);
       if(!(await connection.isDBOpen()).result)await connection.open();
       await connection.execute('PRAGMA foreign_keys = ON;',false);
       current={connection,sqlite:sqliteConnections,references:0};nativeConnections.set(proof.databaseName,current);
@@ -98,7 +98,8 @@ export async function createIsolatedAndroidRestore(targetId:string,checkpoint?:(
   await validateNativeRestoreSchema(db);
   sourceConnections.set(db,targetId);
   class NativeDomain extends SqlRestoreDomain {override async assertAvailable(){await assertIsolatedDev();await validateNativeRestoreSchema(db);await super.assertAvailable();}}
-  const domain=new NativeDomain(db);
+  let journeySignal:AbortSignal|undefined;
+  const domain=new NativeDomain(db,i=>{demand(i.journeySource,'JOURNEY_SOURCE_REQUIRED');return readNativeJourney(i.journeySource,journeySignal);});
   const journalKey=(key:string)=>{demand(/^backup-restore:v1:restore-[a-f0-9-]{36}$/.test(key),'INVALID_OPERATION');return key.slice('backup-restore:v1:'.length);};
   const records:DurableRecordStore={
     async get<T>(key:string){return nativeExecutionValue(await NativeRestoreExecution.readJournal({...base,operationId:journalKey(key)})).record as T|undefined;},
@@ -166,7 +167,7 @@ export async function createIsolatedAndroidRestore(targetId:string,checkpoint?:(
   return {targetId,db,domain,journal,planner,executor,
     select:()=>NativeRestoreInspection.selectSource({interaction:'user-initiated'}).then(unwrapRestoreNative),
     async authorize(source:string,plan:BackupV2RestorePlan,intent:'allow-bounded-synthetic-attempt-with-unknown-saf-space',signal?:AbortSignal){
-      demand(intent==='allow-bounded-synthetic-attempt-with-unknown-saf-space','EXPLICIT_INTENT_REQUIRED');consentSource=source;
+      demand(intent==='allow-bounded-synthetic-attempt-with-unknown-saf-space','EXPLICIT_INTENT_REQUIRED');consentSource=source;journeySignal=signal;
       try{return await executor.authorize(source,plan,{intent:'restore-synthetic-empty-library',signal});}finally{consentSource=undefined;}
     },
     async cancelInterrupted(id:string){recoveryOperationId=id;try{return await executor.cancelInterrupted(id);}finally{recoveryOperationId=undefined;}},

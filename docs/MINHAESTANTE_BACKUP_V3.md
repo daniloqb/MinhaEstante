@@ -1,5 +1,12 @@
 # Backup Híbrido v3 — contrato e homologação
 
+**Evolução local — 16/12/2026, Fase 2.1.1A:** o exportador funcional agora
+produz formato de pasta **v4**, com Jornada obrigatória sob `jornada/`, em JSONL
+particionado. O consumidor aceita v3 anterior, v3 com Jornada embutida e v4.
+As evidências físicas abaixo correspondem ao v3; testes locais e pendências
+Android do v4 estão no [relatório escalável](MINHAESTANTE_2_1_1A_BACKUP_ESCALAVEL.md).
+Nenhum novo APK/AAB, instalação ou artefato submetido foi produzido nesta etapa.
+
 **Atualização de distribuição — 14/12/2026:** por autorização explícita, os mesmos
 serviços foram habilitados e instalados no aplicativo principal `com.booknookapp`,
 mantendo certificado, versão e dados existentes. A auditoria de empacotamento e a

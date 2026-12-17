@@ -1,5 +1,15 @@
 # MinhaEstante — contexto de continuidade para agentes de programação
 
+## Continuidade 2.1.1A — Backup escalável — 16/12/2026
+
+Nesta branch de desenvolvimento, a fundação 2.1.1 usa SQLite v3 e a nova exportação
+usa pasta v4 com Jornada obrigatória em JSONL particionado. A leitura dos backups
+v3 antigos, com ou sem extensão embutida, é preservada. As quotas antigas de JSON/
+linhas não se aplicam à Jornada externa. Dados pessoais, release 2.0-33 e fases
+anteriores preservados; nenhuma tela Minha Jornada iniciada. Testes locais,
+compilação e interoperabilidade passaram; homologação Android física pendente.
+[Contrato e resultados 2.1.1A](MINHAESTANTE_2_1_1A_BACKUP_ESCALAVEL.md).
+
 ## Fase 5.6 — associação, progresso EPUB e navegação — 16/12/2026
 
 **Atualização posterior autorizada:** homologação instalada em **33 / 2.0-33**,

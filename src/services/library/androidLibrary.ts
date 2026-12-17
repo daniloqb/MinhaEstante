@@ -9,7 +9,7 @@ import type {BookAttachment} from '../../types/digitalMedia';
 type Reply<T> = {status: 'success'; value: T} | {status: 'error'; code: string};
 export interface LibrarySelection { version: 1; active: string; previous?: string; generation: number }
 export interface LibrarySummary {
-  id: string; kind: 'original' | 'restored' | 'empty'; books?: number; version?: 1 | 2 | 3; restoredAt?: number;
+  id: string; kind: 'original' | 'restored' | 'empty'; books?: number; version?: 1 | 2 | 3 | 4; restoredAt?: number;
   available: boolean; integrity: 'unchecked' | 'verified' | 'legacy-checked' | 'unavailable';
   revision?: string; activatedBefore?: boolean;
 }
@@ -39,8 +39,14 @@ export async function resolveStartupLibrary() {
   const proof = libraryValue(await NativeLibraries.bootstrap());
   if (proof.selection.active === ORIGINAL_LIBRARY) return undefined;
   const runtime = await createIsolatedAndroidRestore(proof.selection.active, undefined, 'dev-isolated');
-  bindStartupCatalog(proof.selection.active,proof.catalog.kind);
-  return runtime.db;
+  try {
+    await runtime.db.migratePersonalEntries();
+    bindStartupCatalog(proof.selection.active,proof.catalog.kind);
+    return runtime.db;
+  } catch (error) {
+    await runtime.close();
+    throw error;
+  }
 }
 export async function listLibraries() {
   // Upgrade only known successful v1 imports from 4.6; native validates ownership,

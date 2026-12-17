@@ -9,12 +9,12 @@ import java.security.MessageDigest
 
 /** Transport policy over existing ZIP/SAF codecs. Caller retains the existing export journal and native lease. */
 internal class HybridBackupWriter(private val folder:HybridBackupFolder,private val check:()->Unit,
-    private val open:(JSONObject)->InputStream,private val progress:(String,Long,Long,Int,Int)->Unit) {
+    private val open:(JSONObject)->InputStream,private val progress:(String,Long,Long,Int,Int)->Unit,private val journeyOpen:((String)->InputStream)?=null) {
     private fun require(ok:Boolean,code:String="INTEGRITY_MISMATCH"){if(!ok)throw StorageFailure(code)}
     private fun millis(start:Long)=(System.nanoTime()-start)/1_000_000
     fun write(manifest:JSONObject,descriptors:JSONArray):JSONObject {
         val began=System.nanoTime();check()
-        require(manifest.optInt("formatVersion")==3&&manifest.optString("format")=="minhaestante-backup","UNSUPPORTED_VERSION")
+        require(manifest.optInt("formatVersion") in 3..4&&manifest.optString("format")=="minhaestante-backup","UNSUPPORTED_VERSION")
         val list=(0 until descriptors.length()).map{descriptors.getJSONObject(it)}
         require(list.size+1<=1024,"LIMIT_EXCEEDED")
         val metadata=list.filter{!it.has("storageReference")};val media=list.filter{it.has("storageReference")}
@@ -36,7 +36,7 @@ internal class HybridBackupWriter(private val folder:HybridBackupFolder,private 
         val metadataBytes=metadata.sumOf{it.getLong("sizeBytes")};require(metadataBytes<=BackupCapacity.TOTAL,"LIMIT_EXCEEDED")
         val allBytes=metadataBytes+unique.sumOf{it.getLong("sizeBytes")};require(allBytes<=HybridBackupStreams.TOTAL,"LIMIT_EXCEEDED")
         val available=SafAvailableSpace.read(folder.context.contentResolver,folder.root)
-        if(available!=null)require(available>=allBytes+BackupCapacity.RESERVE,"INSUFFICIENT_SPACE")
+        if(available!=null)require(available>=allBytes+(manifest.optJSONObject("journey")?.getLong("totalBytes")?:0L)+BackupCapacity.RESERVE,"INSUFFICIENT_SPACE")
         val digitalFolder=folder.document(folder.root,"arquivos",android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
         folder.document(digitalFolder,"ebooks",android.provider.DocumentsContract.Document.MIME_TYPE_DIR);folder.document(digitalFolder,"audiolivros",android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
         val preparationMs=millis(began);val zipBegan=System.nanoTime();val manifestBytes=manifest.toString().toByteArray(Charsets.UTF_8)
@@ -50,15 +50,28 @@ internal class HybridBackupWriter(private val folder:HybridBackupFolder,private 
             for(e in result.entries.filter{it.path!="manifest.json"}){val wanted=expected[e.path]?:throw StorageFailure("UNEXPECTED_ENTRY");require(e.size==wanted.getLong("sizeBytes")&&e.sha256==wanted.getString("sha256"))}
         }
         val zipHash=zipSha.digest().joinToString(""){"%02x".format(it)};val zipMs=millis(zipBegan)
-        val marker=JSONObject().put("format","minhaestante-backup").put("formatVersion",3).put("backupId",manifest.getString("backupId")).put("createdAt",manifest.getString("createdAt"))
+        val marker=JSONObject().put("format","minhaestante-backup").put("formatVersion",manifest.getInt("formatVersion")).put("backupId",manifest.getString("backupId")).put("createdAt",manifest.getString("createdAt"))
             .put("data",JSONObject().put("relativePath","dados.zip").put("sizeBytes",zipSize).put("sha256",zipHash)).put("files",files)
+        if(manifest.getInt("formatVersion")==4)marker.put("journey",manifest.getJSONObject("journey").also(JourneyJsonl::descriptor))
         marker.put("setSha256",HybridBackupMarker.digest(marker))
-        val transferBegan=System.nanoTime();var transferred=0L;val total=unique.sumOf{it.getLong("sizeBytes")}
+        val transferBegan=System.nanoTime();var transferred=0L;val total=unique.sumOf{it.getLong("sizeBytes")}+(manifest.optJSONObject("journey")?.getLong("totalBytes")?:0L)
         for((index,f) in unique.withIndex()){check()
             val size=f.getLong("sizeBytes");val free=SafAvailableSpace.read(folder.context.contentResolver,folder.root)
             if(free!=null)require(free>=size+BackupCapacity.RESERVE,"INSUFFICIENT_SPACE")
             folder.write(f.getString("archivePath")){output->open(f).use{input->HybridBackupStreams.copy(input,output,size,f.getString("sha256"),{check();false}){n->progress("transferring",transferred+n,total,index,unique.size)}}}
             transferred+=size;progress("transferring",transferred,total,index+1,unique.size)
+        }
+        if(manifest.getInt("formatVersion")==4){
+            val j=manifest.getJSONObject("journey");val source=journeyOpen?:throw StorageFailure("INVALID_REFERENCE")
+            var filesDone=unique.size.toLong();val filesTotal=(unique.size+j.getLong("parts")+1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            for(f in JourneyJsonl.parts(j,source,check)){
+                check();val free=SafAvailableSpace.read(folder.context.contentResolver,folder.root)
+                if(free!=null)require(free>=f.getLong("sizeBytes")+BackupCapacity.RESERVE,"INSUFFICIENT_SPACE")
+                folder.write(f.getString("archivePath")){out->source(f.getString("archivePath")).use{JourneyJsonl.copy(it,out,f.getLong("sizeBytes"),f.getString("sha256"),check){n->progress("transferring",transferred+n,total,filesDone.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),filesTotal)}}}
+                transferred+=f.getLong("sizeBytes");filesDone++;progress("transferring",transferred,total,filesDone.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),filesTotal)
+            }
+            folder.write(JourneyJsonl.INDEX){out->source(JourneyJsonl.INDEX).use{JourneyJsonl.copy(it,out,j.getLong("sizeBytes"),j.getString("sha256"),check){n->progress("transferring",transferred+n,total,filesDone.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),filesTotal)}}}
+            transferred+=j.getLong("sizeBytes");progress("transferring",transferred,total,filesTotal,filesTotal)
         }
         val transferMs=millis(transferBegan);val verifyBegan=System.nanoTime()
         // Final readback is performed once, at confirmHybrid, before the completion marker.
@@ -73,9 +86,10 @@ internal class HybridBackupWriter(private val folder:HybridBackupFolder,private 
             val rows=listOf(data)+files;val total=rows.sumOf{it.getLong("sizeBytes")};var done=0L
             for((index,f) in rows.withIndex()){check();folder.input(f.getString("relativePath")).use{input->HybridBackupStreams.copy(input,null,f.getLong("sizeBytes"),f.getString("sha256"),{check();false}){n->progress("verifying",done+n,total,index,rows.size)}}
                 done+=f.getLong("sizeBytes");progress("verifying",done,total,index+1,rows.size)}
+            marker.optJSONObject("journey")?.let{j->JourneyJsonl.verify(j,{folder.input(it)},check)}
             if(markerRequired){val actual=folder.json("backup-completo.json");HybridBackupMarker.verify(actual)
                 if(HybridBackupMarker.digest(actual)!=marker.getString("setSha256"))throw StorageFailure("INTEGRITY_MISMATCH")
-                folder.validateStructure(files.map{it.getString("relativePath")})}
+                folder.validateStructure(files.map{it.getString("relativePath")},marker.optJSONObject("journey"))}
         }
     }
 }

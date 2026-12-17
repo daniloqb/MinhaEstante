@@ -1,3 +1,4 @@
+import {validateJourneyDescriptor,stableJson} from './journey/codec';
 import type {BackupCompletion} from './contracts';
 import {HYBRID_LIMITS,completionTuple,hybridDataFiles} from './contracts';
 import {digestBlob} from '../backupV2/export/prepare';
@@ -10,8 +11,9 @@ function exact(value:any,keys:string[]){requireRestore(value&&typeof value==='ob
 function descriptor(value:any,max:number){requireRestore(Number.isSafeInteger(value.sizeBytes)&&value.sizeBytes>0&&value.sizeBytes<=max&&/^[a-f0-9]{64}$/.test(value.sha256),'INVALID_SIZE','completion.file');}
 export async function validateCompletion(value:unknown):Promise<BackupCompletion>{
  const c=value as BackupCompletion;
- exact(c,['format','formatVersion','backupId','createdAt','data','files','setSha256']);
- requireRestore(c.format==='minhaestante-backup'&&c.formatVersion===3,'UNSUPPORTED_VERSION','formatVersion');
+ exact(c,['format','formatVersion','backupId','createdAt','data','files','setSha256',...(c.formatVersion===4?['journey']:[])]);
+ if(c.formatVersion===4)validateJourneyDescriptor(c.journey);
+ requireRestore(c.format==='minhaestante-backup'&&(c.formatVersion===3||c.formatVersion===4),'UNSUPPORTED_VERSION','formatVersion');
  requireRestore(isBackupLogicalId(c.backupId)&&typeof c.createdAt==='string'&&Number.isFinite(Date.parse(c.createdAt))&&new Date(c.createdAt).toISOString()===c.createdAt,'INVALID_MANIFEST','completion');
  exact(c.data,['relativePath','sizeBytes','sha256']);requireRestore(c.data.relativePath==='dados.zip','INVALID_PATH','completion.data');descriptor(c.data,HYBRID_LIMITS.maxZipBytes);
  requireRestore(Array.isArray(c.files)&&c.files.length<=HYBRID_LIMITS.maxEntries,'LIMIT_EXCEEDED','completion.files');
@@ -26,7 +28,7 @@ export async function validateCompletion(value:unknown):Promise<BackupCompletion
  requireRestore(Number.isSafeInteger(total)&&total<=HYBRID_LIMITS.maxTotalBytes,'LIMIT_EXCEEDED','completion.total');
  requireRestore(await digestBlob(new Blob([completionTuple(c)]))===c.setSha256,'INTEGRITY_MISMATCH','completion.set');return c;
 }
-export interface HybridEvidence {zip:RestoreInspectionEvidence;completion:BackupCompletion;external:readonly BackupArchiveFile[];markerVerified:boolean}
+export interface HybridEvidence {zip:RestoreInspectionEvidence;completion:BackupCompletion;external:readonly BackupArchiveFile[];markerVerified:boolean;journeyVerified?:boolean}
 /** No v1/v2 dispatch or conversion. ZIP inventory contains only metadata/covers. */
 export async function validateHybridEvidence(e:HybridEvidence):Promise<BackupV2RestoreInspection>{
  const c=await validateCompletion(e.completion);requireRestore(e.markerVerified,'INTEGRITY_MISMATCH','completion.readback');
@@ -35,7 +37,8 @@ export async function validateHybridEvidence(e:HybridEvidence):Promise<BackupV2R
  validateRestoreInventory(e.zip.inventory,limits);
  const books=validateRestoreBooks(parseRestoreJson(e.zip.json['books.json'],limits),limits),uuids=books.map(b=>b.uuid!);
  const manifest=requireValid(validateHybridManifest(parseRestoreJson(e.zip.json['manifest.json'],limits),uuids,HYBRID_LIMITS));
- requireRestore(manifest.backupId===c.backupId&&manifest.createdAt===c.createdAt,'INTEGRITY_MISMATCH','completion.identity');
+ requireRestore(manifest.backupId===c.backupId&&manifest.createdAt===c.createdAt&&manifest.formatVersion===c.formatVersion,'INTEGRITY_MISMATCH','completion.identity');
+ if(c.formatVersion===4){requireRestore(stableJson(manifest.journey)===stableJson(c.journey),'INTEGRITY_MISMATCH','journey');if(e.zip.complete)requireRestore(e.journeyVerified===true,'INTEGRITY_MISMATCH','journey.files');}
  const reading=requireValid(validateBackupReadingData(parseRestoreJson(e.zip.json['reading.json'],limits),manifest,uuids,HYBRID_LIMITS));
  for(const s of reading.sessions)requireRestore(s.updatedAt>=s.startedAt&&(s.completedAt==null||s.completedAt>=s.startedAt)&&(s.abandonedAt==null||s.abandonedAt>=s.startedAt),'INVALID_MANIFEST','sessions.dates');
  const expected=new Map(hybridDataFiles(manifest).map(f=>[f.archivePath,f]));

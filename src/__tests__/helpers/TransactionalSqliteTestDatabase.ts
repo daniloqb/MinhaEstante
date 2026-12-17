@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { INITIAL_SCHEMA_SQL, V2_MIGRATION_SQL } from '../../services/database/databaseService';
+import { INITIAL_SCHEMA_SQL, V2_MIGRATION_SQL, V3_MIGRATION_SQL } from '../../services/database/databaseService';
 import type { IDatabaseService } from '../../services/database/types';
 
 /** Real desktop SQLite for rollback assertions. This is not an Android adapter. */
@@ -10,7 +10,7 @@ export class TransactionalSqliteTestDatabase implements IDatabaseService {
   failUpdate = false;
   constructor(path = ':memory:') {
     this.sql = new DatabaseSync(path);
-    this.sql.exec(`PRAGMA foreign_keys=ON;${INITIAL_SCHEMA_SQL}${V2_MIGRATION_SQL}`);
+    this.sql.exec(`PRAGMA foreign_keys=ON;${INITIAL_SCHEMA_SQL}${V2_MIGRATION_SQL}${V3_MIGRATION_SQL}`);
   }
   async initialize() {}
   async execute(sql: string, parameters: any[] = []) {

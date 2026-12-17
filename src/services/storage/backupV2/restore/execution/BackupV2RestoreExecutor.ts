@@ -77,9 +77,9 @@ export class BackupV2RestoreExecutor<Source> {
         cancelled(options.signal);await this.ports.checkpoint?.('before-commit');cancelled(options.signal);
         await save('DOMAIN_COMMITTING');
         cancelled(options.signal);
-        // From this point cancellation does not interrupt SQL/CAS or turn a committed result into cancelled.
+        // Journey streaming remains cancellable inside its transaction. After the receipt commits, reconcile instead of cancelling.
         const commit=await this.ports.domain.commit(record,i,async point=>{
-          if(point==='commit-start')cancelled(options.signal);
+          if(point==='commit-start'||point==='commit-journey'||point==='commit-journey-verified')cancelled(options.signal);
           await this.ports.checkpoint?.(point);
         });
         await this.ports.checkpoint?.('after-commit');

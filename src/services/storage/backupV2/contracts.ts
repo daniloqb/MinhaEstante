@@ -58,10 +58,11 @@ export interface BackupV2Manifest {
   readonly acknowledgedOmissions: readonly string[];
 }
 /** New folder format. Shares portable records, never a legacy import dispatcher. */
-export interface HybridManifest extends Omit<BackupV2Manifest,'backupVersion'> { readonly formatVersion: 3 }
+export interface HybridManifest extends Omit<BackupV2Manifest,'backupVersion'> { readonly formatVersion: 3 | 4; readonly journey?: import('../backupHybrid/journey/contracts').JourneyDescriptor }
 export type PortableBackupManifest = BackupV2Manifest | HybridManifest;
 
 export interface BackupReadingData {
+  readonly journey?: import('../../../types/personalEntry').PersonalEntryData;
   readonly tracking?: readonly (Omit<ReadingTracking,'bookId'> & {readonly bookUuid:string})[];
   readonly readerPositions: readonly ReaderPosition[];
   readonly sessions: readonly (Omit<ReadingSession, 'bookId'> & { readonly bookUuid: string })[];

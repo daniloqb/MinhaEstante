@@ -1,3 +1,4 @@
+import {validateJourneyDescriptor} from '../../backupHybrid/journey/codec';
 import {HYBRID_LIMITS,type PreparedHybrid} from '../../backupHybrid/contracts';
 import type { Book } from '../../../../types/book';
 import type { BackupArchiveFile, BackupMediaEntry, BackupReadingData, DigitalBackupOptions } from '../contracts';
@@ -30,7 +31,9 @@ export function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 export async function snapshotDigest(value: CatalogSnapshot) {
-  const ordered = Object.fromEntries(Object.entries(value).map(([key, rows]) => [key, [...rows].sort((a, b) => String(a.id).localeCompare(String(b.id)))]));
+  const {domainRevision:_revision,...catalog} = value as CatalogSnapshot & {domainRevision?:number};
+  const identity = (row: {id?:string|number;uuid?:string}) => String(row.id ?? row.uuid);
+  const ordered = Object.fromEntries(Object.entries(catalog).map(([key, rows]) => [key, Array.isArray(rows)?[...rows].sort((a, b) => identity(a).localeCompare(identity(b))):rows]));
   return digestBlob(new Blob([canonical(ordered)]));
 }
 async function payload(archivePath: string, blob: Blob, signal?: AbortSignal): Promise<ExportPayload> {
@@ -70,7 +73,10 @@ async function preparePortableExport(snapshot:CatalogSnapshot,options:DigitalBac
   const included = new Set(media.filter(row => row.state === 'included').map(row => row.id));
   const mediaBytes = media.reduce((sum, row) => sum + (row.state === 'included' ? row.sizeBytes : 0), 0);
   if (!Number.isSafeInteger(mediaBytes) || mediaBytes > maxBytes) throw new ExportFailure('LIMIT_EXCEEDED');
+  // This extension is carried only by v3. The legacy v2 codec must never claim to back up this content.
+  if (!hybrid && (snapshot.entries?.length || snapshot.entryBooks?.length || snapshot.entryLinks?.length)) throw new ExportFailure('CAPABILITY_UNAVAILABLE');
   const reading: BackupReadingData = {
+    ...(snapshot.entries?.length || snapshot.entryBooks?.length || snapshot.entryLinks?.length ? {journey:{entries:snapshot.entries ?? [],entryBooks:snapshot.entryBooks ?? [],entryLinks:snapshot.entryLinks ?? []}} : {}),
     readerPositions: hybrid ? [...snapshot.positions,...(snapshot.omittedMedia??[]).flatMap(r=>r.position&&media.some(m=>m.id===r.id)?[r.position]:[])] : snapshot.positions.filter(row => included.has(row.attachmentId)),
     sessions: snapshot.sessions.map(({ bookId, ...row }) => ({ ...row, bookUuid: byId.get(bookId) ?? '' })),
     progress: snapshot.progress,
@@ -117,4 +123,15 @@ async function preparePortableExport(snapshot:CatalogSnapshot,options:DigitalBac
   if (totalBytes > maxBytes || payloads.length + 1 > (hybrid ? HYBRID_LIMITS.maxEntries : 10000)) throw new ExportFailure('LIMIT_EXCEEDED');
   if(hybrid && [bibliography,readingFile,...covers].reduce((n,f)=>n+f.sizeBytes,0)>ANDROID_EXPORT_MAX_BYTES)throw new ExportFailure('LIMIT_EXCEEDED');
   return immutable({ manifest, plan: { ...planned.value, coversCount: covers.length }, payloads, snapshotDigest: await snapshotDigest(snapshot), totalBytes }) as PreparedExport|PreparedHybrid;
+}
+
+/** V4 keeps Jornada outside the bounded catalog ZIP. The descriptor is an opaque native/streaming snapshot. */
+export async function prepareScalableHybridExport(snapshot:CatalogSnapshot,journey:import('../../backupHybrid/journey/contracts').JourneyDescriptor,options:DigitalBackupOptions,readCover:(book:Book)=>Promise<ExportCover|null>,operationId:string,signal?:AbortSignal):Promise<PreparedHybrid>{
+  validateJourneyDescriptor(journey);
+  if(snapshot.entries?.length||snapshot.entryBooks?.length||snapshot.entryLinks?.length)throw new ExportFailure('INVALID_REFERENCE');
+  const legacy=await prepareHybridExport(snapshot,options,readCover,operationId,signal);
+  const manifest={...legacy.manifest,formatVersion:4 as const,journey};
+  const valid=validateHybridManifest(manifest,snapshot.books.map(b=>b.uuid!),HYBRID_LIMITS);
+  if(!valid.valid)throw new ExportFailure(valid.issues[0].code);
+  return immutable({...legacy,manifest,totalBytes:legacy.totalBytes+journey.totalBytes+new Blob([JSON.stringify(manifest)]).size-new Blob([JSON.stringify(legacy.manifest)]).size});
 }

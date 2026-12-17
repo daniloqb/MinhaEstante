@@ -39,6 +39,7 @@ internal open class BackupV2ExportPlugin : Plugin() {
     protected open val root get() = File(context.cacheDir, "backup-v2-export").also { it.mkdirs() }
     protected open val receipts by lazy { AndroidMetadataFiles(File(context.filesDir, "backup-v2-export-journal"), BackupCapacity.JOURNAL) }
     protected open val maxBytes get() = MAX_BYTES
+    protected open val journeyDatabase get()=context.getDatabasePath("minha_estante_dbSQLite.db")
     protected open val leaseTarget:String? get()=null
     private val hybridOperations=ConcurrentHashMap<String,Long>()
     private val finishingHybrid=ConcurrentHashMap.newKeySet<String>()
@@ -61,7 +62,7 @@ internal open class BackupV2ExportPlugin : Plugin() {
     protected fun checkpoint(id: String, stage: String, uri: Uri? = null, errorCode: String? = null) {
         val value = receipts.read(hash(id.toByteArray()))?.let { JSONObject(String(it)) } ?: JSONObject().put("version", 1).put("operationId", id)
         value.put("stage", stage)
-        if(hybridOperations.containsKey(id))value.put("formatVersion",3)
+        if(hybridOperations.containsKey(id))value.put("formatVersion",4)
         if (errorCode != null) value.put("errorCode", errorCode)
         if (uri != null) value.put("destination", uri.toString()) // private only, never returned to JS
         augmentCheckpoint(id, value)
@@ -77,6 +78,7 @@ internal open class BackupV2ExportPlugin : Plugin() {
     private fun failed(call: PluginCall, error: Exception, operation: String? = null) {
         val code = if (operation != null && cancelled[operation]?.get() == true) "CANCELLED" else when(error) {
             is BackupZipProof.Failure -> error.code
+            is StorageFailure -> error.code
             is SecurityException -> "PERMISSION_REQUIRED"
             is FileNotFoundException -> "MEDIA_UNAVAILABLE"
             else -> BackupCapacity.failure(error) ?: "IO_FAILED"
@@ -120,7 +122,7 @@ internal open class BackupV2ExportPlugin : Plugin() {
     }
     protected open fun failureMayCheckpoint(call: PluginCall, id: String) = selectedOperation == id && owner.get() == id
     protected fun activeOperation() = owner.get()
-    private fun unresolved(value: JSONObject): Boolean = if(value.optInt("formatVersion")==3)
+    private fun unresolved(value: JSONObject): Boolean = if(value.optInt("formatVersion") in 3..4)
         value.optString("stage")!="completed"&&!HybridBackupCleanup.resolved(value) else when(value.optString("stage")) {
         "completed" -> false
         "closed-unconfirmed", "abandoned" -> !SyntheticExportRecovery.validAudit(value)
@@ -302,15 +304,30 @@ internal open class BackupV2ExportPlugin : Plugin() {
     private fun hybridFolder(id:String,uri:Uri,opened:(Closeable)->Unit={}):HybridBackupFolder = HybridBackupFolder(context,uri,opened,
         {parent,name,mime->val r=receipt(id);r.put("creationIntent",JSONObject().put("parent",parent.toString()).put("name",name).put("mime",mime));receipts.write(hash(id.toByteArray()),r.toString().toByteArray())},
         {parent,name,mime,created->val r=receipt(id);val rows=r.optJSONArray("createdDocuments")?:JSONArray()
-            rows.put(JSONObject().put("parent",parent.toString()).put("name",name).put("mime",mime).put("uri",created.toString()))
+            val doc=JSONObject().put("parent",parent.toString()).put("name",name).put("mime",mime).put("uri",created.toString())
+            if(parent.toString()==r.optString("journeyDirectory")) {
+                HybridBackupCleanup.appendOwnership(journeyOwnership(id),doc);r.put("journeyOwnership",true)
+            } else rows.put(doc)
+            if(name=="jornada")r.put("journeyDirectory",created.toString())
             r.put("createdDocuments",rows);r.remove("creationIntent");receipts.write(hash(id.toByteArray()),r.toString().toByteArray())})
+    private fun journeyOwnership(id:String)=File(operationRoot(id),"stage-${hash("journey-ownership".toByteArray())}.bin")
+    private fun assertJourneyCurrent(id:String){
+        val expected=receipt(id).optJSONObject("journey")?:return
+        val current=JourneyBackup.fingerprint(journeyDatabase){check(id)}
+        if((JourneyJsonl.kinds+"contentSha256").any{current.get(it).toString()!=expected.get(it).toString()})throw StorageFailure("CONFLICT")
+    }
+    @PluginMethod fun prepareJourney(call:PluginCall)=async(call){val id=id(call);check(id)
+        if(owner.get()!=id||receipt(id).getString("stage")!in setOf("destination-selected","preparing"))throw StorageFailure("CONFLICT")
+        val j=JourneyBackup.snapshot(journeyDatabase,operationRoot(id)){check(id);BackupCapacity.privateSpace(context)}
+        val r=receipt(id).put("journey",j);receipts.write(hash(id.toByteArray()),r.toString().toByteArray());j
+    }
     private fun removeTemporary(base:File,id:String) {
         HybridBackupCleanup.temporary(context.cacheDir,base,id)
     }
     /** Runs on the same serial I/O queue as the writer. Never resumes streaming. */
     private fun finishHybrid(id:String,store:AndroidMetadataFiles=receipts,temporary:File=root):JSONObject {
         val key=hash(id.toByteArray());val r=JSONObject(String(store.read(key)?:throw StorageFailure("RECOVERY_REQUIRED")))
-        if(r.optString("operationId")!=id||r.optInt("formatVersion")!=3||streams.containsKey(id))throw StorageFailure("RECOVERY_REQUIRED")
+        if(r.optString("operationId")!=id||r.optInt("formatVersion") !in 3..4||streams.containsKey(id))throw StorageFailure("RECOVERY_REQUIRED")
         if(r.optString("stage")=="completed"||HybridBackupCleanup.resolved(r)) {
             removeTemporary(temporary,id)
             return JSONObject().put("state",if(r.optString("stage")=="completed")"completed" else "cancelled").also{r.optJSONObject("verificationReceipt")?.let{report->it.put("report",report)}}
@@ -326,7 +343,7 @@ internal open class BackupV2ExportPlugin : Plugin() {
                 return JSONObject().put("state","completed").put("report",report)
             }
         }
-        HybridBackupCleanup.remove(context,r){store.write(key,r.toString().toByteArray())}
+        HybridBackupCleanup.remove(context,r,File(File(temporary,id),"stage-${hash("journey-ownership".toByteArray())}.bin")){store.write(key,r.toString().toByteArray())}
         removeTemporary(temporary,id)
         r.put("stage","cancelled").put("cleanup",JSONObject().put("version",1).put("ioDrained",true).put("temporaryRemoved",true).put("confirmedAt",System.currentTimeMillis()))
         store.write(key,r.toString().toByteArray())
@@ -355,8 +372,8 @@ internal open class BackupV2ExportPlugin : Plugin() {
                 val incomplete=unresolved(r)
                 // A process may die after the completed receipt but before JS requests staging cleanup.
                 // Terminal v3 journals also pass through finishHybrid; it preserves all completed SAF output.
-                if(incomplete||r.optInt("formatVersion")==3) {
-                    if(r.optInt("formatVersion")!=3)throw StorageFailure("RECOVERY_REQUIRED")
+                if(incomplete||r.optInt("formatVersion") in 3..4) {
+                    if(r.optInt("formatVersion") !in 3..4)throw StorageFailure("RECOVERY_REQUIRED")
                     val id=r.getString("operationId");if(!id.matches(Regex("backup-[a-f0-9-]{36}"))||hash(id.toByteArray())!=key)throw StorageFailure("OWNERSHIP_MISMATCH")
                     finishHybrid(id,store,temp);if(incomplete)ended++
                 }
@@ -370,7 +387,7 @@ internal open class BackupV2ExportPlugin : Plugin() {
             if(call.getString("interaction")!="user-initiated"||receipts.read(hash(id.toByteArray()))!=null)throw StorageFailure("CONFLICT")
             beforeHybridSelect(id);if(!owner.acquire(id,leaseTarget))throw StorageFailure("CONFLICT")
             claimed=id;selectedOperation=id;hybridOperations[id]=SystemClock.elapsedRealtime()+24L*60*60*1000;cancelled[id]=AtomicBoolean(false)
-            checkpoint(id,"selecting");val r=receipt(id).put("formatVersion",3);receipts.write(hash(id.toByteArray()),r.toString().toByteArray());hybridPicker=true
+            checkpoint(id,"selecting");val r=receipt(id).put("formatVersion",4);receipts.write(hash(id.toByteArray()),r.toString().toByteArray());hybridPicker=true
             activity.runOnUiThread {try{startActivityForResult(call,Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),"hybridDestinationSelected")}
                 catch(e:Exception){hybridPicker=false;failed(call,e,id);owner.release(id)}}
@@ -392,7 +409,7 @@ internal open class BackupV2ExportPlugin : Plugin() {
     }
     @PluginMethod fun writeHybrid(call:PluginCall)=io.execute {var operation:String?=null
         try {gate(call);val id=id(call);operation=id;check(id)
-            if(owner.get()!=id||receipt(id).optInt("formatVersion")!=3)throw StorageFailure("CONFLICT")
+            if(owner.get()!=id||receipt(id).optInt("formatVersion") !in 3..4)throw StorageFailure("CONFLICT")
             val text=call.getString("manifest")?:throw StorageFailure("INVALID_MANIFEST")
             if(text.toByteArray().size>1024*1024)throw StorageFailure("LIMIT_EXCEEDED")
             val manifest=JSONObject(text);if(manifest.optString("backupId")!=id)throw StorageFailure("INVALID_REFERENCE")
@@ -401,26 +418,28 @@ internal open class BackupV2ExportPlugin : Plugin() {
             val register=hybridResources(id)
             val folder=hybridFolder(id,Uri.parse(receipt(id).getString("destination")),register)
             var last=0L
-            val writer=HybridBackupWriter(folder,{check(id)},{source->openPayload(id,source).also(register)}){stage,bytes,total,files,count->
-                val now=System.nanoTime();if(now-last>100_000_000L||bytes==total){last=now;notifyListeners("progress",JSObject().put("operationId",id).put("direction","export").put("stage",stage).put("bytesProcessed",bytes).put("totalBytes",total).put("filesProcessed",files).put("totalFiles",count).put("cancellable",true))}}
+            assertJourneyCurrent(id)
+            if(manifest.optInt("formatVersion")==4 && JourneyJsonl.canonical(manifest.getJSONObject("journey"))!=JourneyJsonl.canonical(receipt(id).getJSONObject("journey")))throw StorageFailure("INTEGRITY_MISMATCH")
+            val writer=HybridBackupWriter(folder,{check(id)},{source->openPayload(id,source).also(register)},progress={stage,bytes,total,files,count->
+                val now=System.nanoTime();if(now-last>100_000_000L||bytes==total){last=now;notifyListeners("progress",JSObject().put("operationId",id).put("direction","export").put("stage",stage).put("bytesProcessed",bytes).put("totalBytes",total).put("filesProcessed",files).put("totalFiles",count).put("cancellable",true))}},journeyOpen={path->JourneyJsonl.file(operationRoot(id),path).inputStream().also(register)})
             val report=writer.write(manifest,descriptors)
             val r=receipt(id).put("hybridPendingReport",report);receipts.write(hash(id.toByteArray()),r.toString().toByteArray())
             checkpoint(id,"closed-unverified");ok(call,report)
         }catch(e:Exception){failed(call,e,operation);operation?.let{owner.release(it)}}finally{operation?.let{streams.remove(it)}}
     }
     @PluginMethod fun confirmHybrid(call:PluginCall)=async(call){val id=id(call);check(id)
-        if(owner.get()!=id||receipt(id).optInt("formatVersion")!=3||receipt(id).optString("stage")!="closed-unverified")throw StorageFailure("CONFLICT")
-        beforeConfirm(id);val report=receipt(id).getJSONObject("hybridPendingReport");val marker=report.getJSONObject("completion")
+        if(owner.get()!=id||receipt(id).optInt("formatVersion") !in 3..4||receipt(id).optString("stage")!="closed-unverified")throw StorageFailure("CONFLICT")
+        beforeConfirm(id);assertJourneyCurrent(id);val report=receipt(id).getJSONObject("hybridPendingReport");val marker=report.getJSONObject("completion")
         val register=hybridResources(id);val folder=hybridFolder(id,Uri.parse(receipt(id).getString("destination")),register);checkpoint(id,"verifying")
         val start=System.nanoTime();var last=0L
         HybridBackupWriter.verify(folder,marker,{check(id)},{stage,bytes,total,files,count->val now=System.nanoTime();if(now-last>100_000_000L||bytes==total){last=now;notifyListeners("progress",JSObject().put("operationId",id).put("direction","export").put("stage",stage).put("bytesProcessed",bytes).put("totalBytes",total).put("filesProcessed",files).put("totalFiles",count).put("cancellable",true))}},false)
-        beforeConfirm(id);synchronized(cancelled){check(id);finishingHybrid.add(id)}
+        beforeConfirm(id);assertJourneyCurrent(id);synchronized(cancelled){check(id);finishingHybrid.add(id)}
         notifyListeners("progress",JSObject().put("operationId",id).put("direction","export").put("stage","finalizing").put("bytesProcessed",0).put("totalBytes",JSONObject.NULL).put("filesProcessed",0).put("totalFiles",JSONObject.NULL).put("cancellable",false))
         // Cancellation no longer interrupts the final marker/readback acknowledgement.
         val bytes=marker.toString().toByteArray(Charsets.UTF_8);folder.write("backup-completo.json"){it.write(bytes)}
         val actual=folder.json("backup-completo.json");HybridBackupMarker.verify(actual)
         if(HybridBackupMarker.digest(actual)!=marker.getString("setSha256"))throw StorageFailure("INTEGRITY_MISMATCH")
-        folder.validateStructure((0 until marker.getJSONArray("files").length()).map{marker.getJSONArray("files").getJSONObject(it).getString("relativePath")})
+        folder.validateStructure((0 until marker.getJSONArray("files").length()).map{marker.getJSONArray("files").getJSONObject(it).getString("relativePath")},marker.optJSONObject("journey"))
         report.getJSONObject("metrics").put("verificationMs",(System.nanoTime()-start)/1_000_000)
         report.put("status","completed");verifiedReceipt(id,report);checkpoint(id,"completed");owner.release(id);cancelled.remove(id);hybridOperations.remove(id);finishingHybrid.remove(id);streams.remove(id);report
     }

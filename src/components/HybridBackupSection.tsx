@@ -46,7 +46,7 @@ export default function HybridBackupSection({palette,disabled=false,onBusyChange
    <label className="flex items-center gap-3 min-h-11"><input type="checkbox" checked={ebooks} disabled={locked} onChange={e=>setEbooks(e.target.checked)}/>{ex.ebooks}</label>
    <label className="flex items-center gap-3 min-h-11"><input type="checkbox" checked={audio} disabled={locked} onChange={e=>setAudio(e.target.checked)}/>{ex.audio}</label>
    <button className={button} style={style} disabled={locked||!ready} onClick={()=>void run(async signal=>{setReport(undefined);const result=await exportHybrid({includeEbooks:ebooks,includeAudiobooks:audio},signal,update);if(alive.current)setReport(result);})}>{ui.backup}</button>
-   {report&&<div role="status" className="space-y-2"><p>{t.complete}</p><p>{ex.files}: {new Set(report.completion.files.map(f=>f.relativePath)).size}</p>
+   {report&&<div role="status" className="space-y-2"><p>{t.complete}</p><p>{ex.files}: {new Set(report.completion.files.map(f=>f.relativePath)).size+(report.completion.journey?report.completion.journey.parts+1:0)}</p>
     <details><summary className="min-h-11 py-3 cursor-pointer">{t.metrics}</summary><dl className="grid grid-cols-2 gap-2">{([
      ['preparationMs',t.metricPreparation],['dataZipMs',t.metricZip],['transferMs',t.metricTransfer],['verificationMs',t.metricVerification],
      ['processingMs',t.metricProcessing],['selectionMs',t.metricSelection],['totalMs',t.metricTotal],

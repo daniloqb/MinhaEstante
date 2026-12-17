@@ -116,7 +116,7 @@ export async function createRestorePlan(input: { readonly planId: string; readon
   if (!content) blockers.push({ code: 'UNSUPPORTED_VERSION', at: 'plan.format' });
   if (i.validation !== 'verified') blockers.push({ code: 'VERIFICATION_REQUIRED', at: 'plan.validation' });
   if (mode !== 'empty-library') blockers.push({ code: 'POLICY_NOT_IMPLEMENTED', at: 'plan.mode' });
-  if (mode === 'empty-library' && [target.books,target.attachments,target.positions,target.sessions,target.progress,target.tracking??[],target.omittedMedia??[]].some(rows => rows.length > 0)) blockers.push({ code: 'TARGET_NOT_EMPTY', at: 'plan.target' });
+  if (mode === 'empty-library' && ((target.journeySummary?.entries??0)>0 || [target.books,target.attachments,target.positions,target.sessions,target.progress,target.tracking??[],target.omittedMedia??[],target.entries??[],target.entryBooks??[],target.entryLinks??[]].some(rows => rows.length > 0))) blockers.push({ code: 'TARGET_NOT_EMPTY', at: 'plan.target' });
   const conflicts = findRestoreConflicts(i, target);
   if (conflicts.some(c => c.severity === 'review')) blockers.push({ code: 'CONFLICT', at: 'plan.conflicts' });
   const requiredCapabilities = ['random-access','incremental-sha256','destination-access','recoverable-staging'];
@@ -127,10 +127,11 @@ export async function createRestorePlan(input: { readonly planId: string; readon
     + (content?.media.reduce((sum,m) => sum+(m.state === 'included' ? m.sizeBytes : 0),0) ?? 0);
   const zipBytes = i.source?.sizeBytes ?? 0, cacheBytes = c.cacheRequired ? zipBytes : 0;
   const metadataOverheadBytes = Math.max(1024 * 1024, Math.ceil((i.format==='hybrid'?zipBytes:totalUncompressedBytes) * 0.05));
-  const privateRequiredBytes = cacheBytes + metadataOverheadBytes;
+  const journeyBytes=i.format==='hybrid'&&i.manifest&&'journey' in i.manifest?i.manifest.journey?.totalBytes??0:0;
+  const privateRequiredBytes = cacheBytes + metadataOverheadBytes + journeyBytes;
   const destinationRequiredBytes = fileBytes * (i.format==='hybrid'?1:2) + metadataOverheadBytes;
   // On Web both estimates consume the same origin quota. Never add internal free bytes to external SAF free bytes.
-  const destinationNeed = c.platform === 'web' ? destinationRequiredBytes + cacheBytes : destinationRequiredBytes;
+  const destinationNeed = c.platform === 'web' ? destinationRequiredBytes + cacheBytes + journeyBytes : destinationRequiredBytes;
   const space = { zipBytes, cacheBytes, stagingBytes: fileBytes, futureCopyBytes: fileBytes, metadataOverheadBytes,
     privateRequiredBytes, destinationRequiredBytes, privateBudgetState: budgetState(c.privateAvailableBytes,privateRequiredBytes),
     destinationBudgetState: budgetState(c.destinationAvailableBytes,destinationNeed), assurance: 'estimate-only' as const };

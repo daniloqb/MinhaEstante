@@ -9,8 +9,12 @@ import { IDatabaseService } from './types';
 import { DigitalStorageException } from '../storage/digital/errors';
 import { WebPersistentDatabaseAdapter } from './webPersistentDatabaseAdapter';
 
+import { V3_MIGRATION_SQL } from './personalEntrySchema';
+import { PersonalEntryMemoryTables, type JourneyRowSnapshot } from './personalEntryMemory';
+export { V3_MIGRATION_SQL } from './personalEntrySchema';
+
 const DB_NAME = 'minha_estante_db';
-export const CURRENT_DB_VERSION = 2;
+export const CURRENT_DB_VERSION = 3;
 
 /**
  * DDL inicial do banco de dados SQLite (Versão 1 - Biblioteca e Livros)
@@ -143,6 +147,7 @@ export interface WebDatabaseSnapshot {
   sessions: [string, any][]; progress: [string, any][]; migrations: [number, number][];
   autoIncrementId: number;
   tracking?: [string, any][];
+  journey?: JourneyRowSnapshot;
   /** Optional private DEV restore receipts, committed in the same persisted domain revision. */
   restoreReceipts?: Record<string, unknown>;
 }
@@ -156,6 +161,8 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
   private tracking: Map<string, any> = new Map();
   private migrations: Map<number, number> = new Map();
 
+  private readonly journey = new PersonalEntryMemoryTables(() => [...this.books.values()]);
+  private readonly transactionMutex = new AsyncMutex();
   private autoIncrementId = 1;
   private isReady = false;
   private restoreReceipts: Record<string, unknown> = {};
@@ -169,12 +176,15 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
     if (this.isReady) return;
     this.migrations.set(1, Date.now());
     this.migrations.set(2, Date.now());
+    this.migrations.set(3, Date.now());
     this.isReady = true;
   }
 
   exportSnapshot(): WebDatabaseSnapshot {
+    const journey = this.journey.snapshot();
     return structuredClone({ version: 1, books: [...this.books], attachments: [...this.attachments], positions: [...this.positions],
       sessions: [...this.sessions], progress: [...this.progress], migrations: [...this.migrations], autoIncrementId: this.autoIncrementId,
+      ...(journey ? { journey } : {}),
       ...(this.tracking.size ? {tracking:[...this.tracking]} : {}),
       ...(Object.keys(this.restoreReceipts).length ? { restoreReceipts: this.restoreReceipts } : {}) });
   }
@@ -202,12 +212,17 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
       throw new DigitalStorageException('RECOVERY_REQUIRED');
     }
     const copy = structuredClone(snapshot);
+    if (copy.restoreReceipts !== undefined && (!copy.restoreReceipts || typeof copy.restoreReceipts !== 'object'
+      || Array.isArray(copy.restoreReceipts))) throw new DigitalStorageException('RECOVERY_REQUIRED');
+    // Validate the new extension BEFORE replacing any existing catalog row.
+    try { new PersonalEntryMemoryTables(() => copy.books.map(([,row]) => row)).restore(copy.journey); }
+    catch { throw new DigitalStorageException('RECOVERY_REQUIRED'); }
     this.tracking = new Map(copy.tracking??[]);
     this.books = new Map(copy.books); this.attachments = new Map(copy.attachments); this.positions = new Map(copy.positions);
     this.sessions = new Map(copy.sessions); this.progress = new Map(copy.progress); this.migrations = new Map(copy.migrations);
+    this.journey.restore(copy.journey);
+    if (!this.migrations.has(3)) this.migrations.set(3, Date.now());
     this.autoIncrementId = copy.autoIncrementId;
-    if (copy.restoreReceipts !== undefined && (!copy.restoreReceipts || typeof copy.restoreReceipts !== 'object'
-      || Array.isArray(copy.restoreReceipts))) throw new DigitalStorageException('RECOVERY_REQUIRED');
     this.restoreReceipts = copy.restoreReceipts ?? {};
   }
 
@@ -219,6 +234,8 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
     if (!this.isReady) await this.initialize();
     const trimmed = sql.trim();
     const upper = trimmed.toUpperCase();
+    const journeyResult = this.journey.execute(trimmed, params);
+    if (journeyResult) return journeyResult;
 
     if(upper.startsWith('INSERT INTO READING_TRACKING')) {
       const columns=trimmed.match(/\(([^)]+)\)\s*VALUES/i)![1].split(',').map(c=>c.trim());
@@ -310,6 +327,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
       if (!row.uuid) {
         row.uuid = `book-uuid-${id}`;
       }
+      this.journey.assertBookIdentity(id, row.uuid);
       this.books.set(id, row);
       return { changes: 1, lastId: id };
     }
@@ -326,6 +344,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
             updated[col] = params[idx];
           });
         }
+        this.journey.assertBookIdentity(id, updated.uuid);
         this.books.set(id, updated);
         return { changes: 1 };
       }
@@ -342,6 +361,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
 
     if (upper.startsWith('DELETE FROM BOOKS')) {
       const count = this.books.size;
+      for (const id of this.books.keys()) this.journey.deleteBook(id);
       this.books.clear();
       this.tracking.clear();
       this.attachments.clear();
@@ -637,6 +657,13 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
 
   async query<T>(sql: string, params: any[] = []): Promise<T[]> {
     const upper = sql.trim().toUpperCase();
+    if(upper.startsWith('WITH RECURSIVE ANCESTORS'))return []; // Insert validates the same cycle constraint in the Web row interpreter.
+    const journeyRows = this.journey.query(sql.trim(), params);
+    if (journeyRows) return journeyRows as T[];
+    if (upper.includes('FROM SQLITE_MASTER')) {
+      const name = sql.match(/name\s*=\s*'(personal_entries|entry_books|entry_links)'/i)?.[1];
+      if (name) return [{name}] as T[];
+    }
 
     if(upper.includes('FROM SQLITE_MASTER')&&upper.includes("NAME = 'READING_TRACKING'"))return [{name:'reading_tracking'}] as T[];
     if(upper.includes('FROM READING_TRACKING')) {
@@ -812,7 +839,16 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
   }
 
   async runInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> {
-    return await fn(this);
+    const before = this.exportSnapshot();
+    try { return await fn(this); } catch (error) { this.restoreSnapshot(before); throw error; }
+  }
+
+  runIsolatedInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> {
+    return this.transactionMutex.runExclusive(() => this.runInTransaction(fn));
+  }
+
+  readInSnapshot<T>(fn: (tx: IDatabaseService) => Promise<T>): Promise<T> {
+    return this.transactionMutex.runExclusive(() => fn(this));
   }
 
   async close(): Promise<void> {
@@ -822,6 +858,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
     this.sessions.clear();
     this.progress.clear();
     this.tracking.clear();
+    this.journey.clear();
     this.migrations.clear();
     this.isReady = false;
   }
@@ -830,6 +867,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
    * Cascata de exclusão referencial (ON DELETE CASCADE)
    */
   private cascadeDeleteBook(bookId: number): void {
+    this.journey.deleteBook(bookId);
     for(const [id,row] of this.tracking)if(row.book_id===bookId)this.tracking.delete(id);
     // 1. Exclui anexos e suas posições
     for (const [id, att] of Array.from(this.attachments.entries())) {
@@ -1078,6 +1116,29 @@ export class NativeSQLiteDatabaseAdapter implements IDatabaseService {
         console.error('Falha na migração da Versão 2:', err);
         throw err;
       }
+    }
+    await this.applyJourneyMigration();
+  }
+
+  /** Called only for the active selected catalog; previews never migrate an inactive database. */
+  async migratePersonalEntries(): Promise<void> {
+    await this.mutex.runExclusive(() => this.applyJourneyMigration());
+  }
+
+  private async applyJourneyMigration(): Promise<void> {
+    if (!this.db) throw new Error('SQLite unavailable');
+    const rows = await this.db.query('SELECT version FROM schema_migrations;');
+    if ((rows.values ?? []).some((row: any) => Number(row.version) === 3)) return;
+    await this.db.beginTransaction();
+    try {
+      await this.db.execute(V3_MIGRATION_SQL, false);
+      await this.db.run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);', [3, Date.now()], false);
+      await this.db.execute('PRAGMA user_version = 3;', false);
+      await this.db.commitTransaction();
+    } catch (error) {
+      if ((await this.db.isTransactionActive()).result) await this.db.rollbackTransaction();
+      // Codes and DDL only; never log a personal entry or its parameters.
+      throw error;
     }
   }
 
