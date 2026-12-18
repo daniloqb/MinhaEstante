@@ -1,145 +1,52 @@
-import { HomeBookItem, HomeBookSection } from './types';
-import { HomeFeedCache } from './HomeFeedCache';
-
+import type { HomeBookSection } from './types';
+import { loadCandidatePool, usablePool, openLibraryItems, enrichTrendMetadata, type DiscoveryLoad, type CandidatePool } from './DiscoveryCandidates';
+import { HomeDiscoveryHttp } from './HomeDiscoveryHttp';
+import { discoveryDay, discoveryHash, discoveryKeys, uniqueDiscovery } from './DiscoveryIdentity';
+export interface TrendLoad extends DiscoveryLoad {
+    recent?: readonly string[];
+    limit?: number;
+}
 export class TrendsFeed {
-  private static CACHE_KEY = 'openlibrary_trending_daily';
-  private static CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 horas
-
-  static async getTrendingSection(signal?: AbortSignal): Promise<HomeBookSection> {
-    // 1. Tenta recuperar do cache
-    const cached = HomeFeedCache.get(this.CACHE_KEY);
-    if (cached && !cached.isStale) {
-      return {
-        ...cached.section,
-        isCached: true,
-        lastUpdated: cached.timestamp,
-      };
+    static readonly poolKey = 'dynamic-v3-trending';
+    static async candidates(options: DiscoveryLoad = {}): Promise<CandidatePool> {
+        return loadCandidatePool(this.poolKey, async (signal) => {
+            for (const period of ['daily', 'weekly'] as const) {
+                try {
+                    const data = await HomeDiscoveryHttp.json(`https://openlibrary.org/trending/${period}.json?limit=40`, signal);
+                    if (data?.days != null && data.days !== (period === 'daily' ? 1 : 7))
+                        continue;
+                    const items = openLibraryItems(data?.works);
+                    if (items.length)
+                        return { items: await enrichTrendMetadata(items, signal), period };
+                }
+                catch (error) {
+                    if (signal?.aborted)
+                        throw error;
+                }
+            }
+            return { items: [] };
+        }, options);
     }
-
-    // 2. In-flight request deduplication
-    const existingInFlight = HomeFeedCache.getInFlight<HomeBookSection>(this.CACHE_KEY);
-    if (existingInFlight) {
-      return existingInFlight;
+    static section(pool: CandidatePool | undefined, options: TrendLoad = {}): HomeBookSection {
+        const now = options.now ?? Date.now(), recent = new Set(options.recent ?? []), limit = options.limit ?? 10, day = discoveryDay(now);
+        const candidates = uniqueDiscovery(pool?.items ?? []);
+        // Keep leading ranks; diversify the remaining places only among source-confirmed trends.
+        const leading = candidates.slice(0, Math.min(3, limit));
+        const remaining = candidates.slice(leading.length).map(item => ({ item, score: 1 / ((item.rankPosition ?? 40) + 5)
+                - (discoveryKeys(item).some(k => recent.has(k)) ? 0.08 : 0) + (discoveryHash(`${day}:${item.id}`) % 1000) / 25000 }));
+        remaining.sort((a, b) => b.score - a.score);
+        const selected = [...leading, ...remaining.slice(0, Math.max(0, limit - leading.length)).map(c => c.item)].sort((a, b) => (a.rankPosition ?? 40) - (b.rankPosition ?? 40));
+        const period = pool?.period ?? 'daily', reference = period === 'daily' ? 'Tendências Diárias' : 'Tendências Semanais';
+        return { id: 'section_trending', type: 'trending', title: 'Em alta entre leitores',
+            subtitle: 'Interesse recente na comunidade internacional Open Library', source: 'Open Library Community Trends',
+            referenceDate: pool?.fetchedAt ? `${reference} · ${new Date(pool.fetchedAt).toISOString().slice(0, 10)}` : reference,
+            books: selected.map(item => ({ ...item, reason: `#${item.rankPosition} na Open Library · ${period === 'daily' ? 'dia' : 'semana'}` })),
+            state: selected.length ? 'ready' : 'empty', canViewAll: selected.length > 0, lastUpdated: pool?.fetchedAt || undefined,
+            isCached: !!pool && pool.fetchedAt < now,
+            discoveryContext: { source: 'home', mode: 'trending', title: 'Em alta entre leitores', sourceName: 'Open Library Trends', type: 'trending', referenceDate: reference, searchTerm: 'trending' } };
     }
-
-    const fetchPromise: Promise<HomeBookSection> = (async (): Promise<HomeBookSection> => {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 9000); // 9s timeout
-
-        const onGlobalAbort = () => controller.abort();
-        if (signal) {
-          if (signal.aborted) controller.abort();
-          else signal.addEventListener('abort', onGlobalAbort, { once: true });
-        }
-
-        const res = await fetch('https://openlibrary.org/trending/daily.json', {
-          signal: controller.signal,
-        });
-
-        clearTimeout(timeoutId);
-        if (signal) signal.removeEventListener('abort', onGlobalAbort);
-
-        if (!res.ok) {
-          throw new Error(`Open Library HTTP ${res.status}`);
-        }
-
-        const data = await res.json();
-        const works = Array.isArray(data?.works) ? data.works : [];
-
-        const books: HomeBookItem[] = [];
-        let rank = 1;
-
-        for (const w of works) {
-          if (books.length >= 10) break;
-          if (!w.title) continue;
-
-          const coverId = w.cover_i;
-          const coverUrl = coverId
-            ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`
-            : undefined;
-
-          books.push({
-            id: `trend_ol_${w.key || rank}`,
-            isLocal: false,
-            searchResult: {
-              origem: 'openlibrary',
-              idExterno: w.key,
-              titulo: w.title,
-              autores: Array.isArray(w.author_name) ? w.author_name : [],
-              anoPublicacao: typeof w.first_publish_year === 'number' ? w.first_publish_year : null,
-              capaUrl: coverUrl,
-              generos: [],
-              fontes: ['Open Library Trends'],
-            },
-            titulo: w.title,
-            autores: Array.isArray(w.author_name) ? w.author_name : ['Autor Desconhecido'],
-            capaUrl: coverUrl,
-            anoPublicacao: typeof w.first_publish_year === 'number' ? w.first_publish_year : null,
-            rankPosition: rank,
-            reason: `#${rank} em alta na comunidade Open Library`,
-          });
-
-          rank++;
-        }
-
-        const now = Date.now();
-        const section: HomeBookSection = {
-          id: 'section_trending',
-          type: 'trending',
-          title: 'Em alta entre leitores',
-          subtitle: 'Livros mais populares e adicionados recentemente por leitores no mundo',
-          source: 'Open Library Community Trends',
-          referenceDate: 'Tendências Diárias',
-          books,
-          state: books.length > 0 ? 'ready' : 'empty',
-          canViewAll: books.length > 0,
-          discoveryContext: {
-            source: 'home',
-            mode: 'trending',
-            title: 'Em alta entre leitores',
-            sourceName: 'Open Library Trends',
-            type: 'trending',
-            referenceDate: 'Tendências Diárias',
-            searchTerm: 'trending',
-          },
-          lastUpdated: now,
-          isCached: false,
-        };
-
-        if (books.length > 0) {
-          HomeFeedCache.set(this.CACHE_KEY, section, this.CACHE_TTL_MS);
-        }
-
-        return section;
-      } catch (err: any) {
-        if (signal?.aborted) {
-          throw err;
-        }
-
-        // Se falhar e houver cache antigo (mesmo expirado), retorna para manter offline funcional
-        if (cached) {
-          return {
-            ...cached.section,
-            isCached: true,
-            lastUpdated: cached.timestamp,
-          };
-        }
-
-        const fallbackSection: HomeBookSection = {
-          id: 'section_trending',
-          type: 'trending',
-          title: 'Em alta entre leitores',
-          subtitle: 'Livros populares na comunidade bibliográfica mundial',
-          source: 'Open Library',
-          books: [],
-          state: 'empty',
-          errorMessage: 'Não foi possível carregar as tendências no momento.',
-        };
-        return fallbackSection;
-      }
-    })();
-
-    return HomeFeedCache.setInFlight(this.CACHE_KEY, fetchPromise);
-  }
+    static cached(options: TrendLoad = {}) { return this.section(usablePool(this.poolKey, options.now), options); }
+    static async getTrendingSection(signal?: AbortSignal, options: TrendLoad = {}) {
+        return this.section(await this.candidates({ ...options, signal: signal ?? options.signal }), options);
+    }
 }

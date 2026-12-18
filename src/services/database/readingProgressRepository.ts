@@ -6,6 +6,7 @@ import {
 } from '../../types/digitalMedia';
 import { IReadingProgressRepository, IDatabaseService, DbReadingProgressRow, DbReadingSessionRow } from './types';
 import { DatabaseService } from './databaseService';
+import { RestoreImportContext } from './restoreImportContext';
 
 export class ReadingProgressRepository implements IReadingProgressRepository {
   private db: IDatabaseService;
@@ -114,6 +115,15 @@ export class ReadingProgressRepository implements IReadingProgressRepository {
         updatedAt: now,
       };
     }
+  }
+
+  async importRestored(row: ReadingProgress, scope: RestoreImportContext): Promise<ReadingProgress> {
+    RestoreImportContext.assert(scope,this.db);
+    if (!this.validateProgress(row.unit,row.currentValue,row.totalValue) || await this.getBySessionId(row.sessionId)
+      || !(await this.db.query('SELECT id FROM reading_sessions WHERE id = ? LIMIT 1;',[row.sessionId])).length) throw new Error('Restore progress conflict');
+    await this.db.execute(`INSERT INTO reading_progress (id, session_id, unit, current_value, total_value, source, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?);`,[row.id,row.sessionId,row.unit,row.currentValue,row.totalValue??null,row.source,row.updatedAt]);
+    return row;
   }
 
   async getBySessionId(sessionId: string): Promise<ReadingProgress | null> {

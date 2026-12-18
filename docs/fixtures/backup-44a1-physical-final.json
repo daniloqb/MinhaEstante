@@ -1,0 +1,742 @@
+{
+  "synthetic": true,
+  "date": "2026-11-06",
+  "phase": "4.4A.1 physical continuation",
+  "decision": "GO PARA A FASE 4.4B",
+  "phase44BImplemented": false,
+  "publicationAuthorized": false,
+  "device": {
+    "model": "22101316G",
+    "android": "14",
+    "api": 34,
+    "abi": "arm64-v8a"
+  },
+  "authorization": {
+    "generationAndInstallAuthorized": true,
+    "packages": [
+      "com.booknookapp.restoretest",
+      "com.booknookapp.restoretest.test"
+    ],
+    "method": "install -r; no uninstall/clear/version/signature change",
+    "date": "2026-11-06"
+  },
+  "packages": {
+    "com.booknookapp": {
+      "present": true,
+      "appId": "10640",
+      "versionCode": "31 minSdk=24 targetSdk=36",
+      "versionName": "2.0-31",
+      "lastUpdateTime": "2026-10-25 19:04:33",
+      "firstInstallTime": "2026-10-25 16:46:52",
+      "signatureIdentifier": "25e742ac",
+      "metadataUnchanged": true
+    },
+    "com.booknookapp.dev": {
+      "present": false
+    },
+    "com.booknookapp.restoretest": {
+      "present": true,
+      "appId": "10643",
+      "versionCode": "31 minSdk=24 targetSdk=36",
+      "versionName": "2.0-31",
+      "lastUpdateTime": "2026-11-06 13:00:16",
+      "firstInstallTime": "2026-11-03 21:11:47",
+      "signatureIdentifier": "dfd8c1ea"
+    },
+    "com.booknookapp.restoretest.test": {
+      "present": true,
+      "appId": "10303",
+      "versionCode": "0 minSdk=24 targetSdk=36",
+      "versionName": "null",
+      "lastUpdateTime": "2026-11-06 11:01:03",
+      "firstInstallTime": "2026-11-02 10:59:13",
+      "signatureIdentifier": "dfd8c1ea"
+    }
+  },
+  "certificateSha256": "855a6a2bace93549c4d2436f61c1163c858200f00928da902d5b3c73c209135c",
+  "lastDiagnosticApkSha256": "a6181240b40150e7aacc35b69e6c1ead12ce3f121b8834204f01dd32eddb7fd9",
+  "appInstallRUpdates": 3,
+  "runnerInstallRUpdates": 1,
+  "targets": {
+    "A": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+    "B": "c963e4cf-51dc-4293-8114-8d1d821134ff",
+    "C": "9a4002e7-f0be-48da-baa4-746e9592985a",
+    "D": "ee241fe4-f056-4d35-9dff-95ea735b3038"
+  },
+  "tests": {
+    "vitest": 1109,
+    "vitestFiles": 50,
+    "newConnectionRegressions": 2,
+    "jvmDistinct": 112,
+    "jvmFailures": 0,
+    "jvmErrors": 0,
+    "jvmSkips": 0,
+    "instrumentedDistinct": 4,
+    "instrumentedRepeatedAfterCorrections": true,
+    "physicalIsolationProbes": 27,
+    "physicalPickerCancellationChecks": 9,
+    "physicalSessionExpiryChecks": 12,
+    "focusedJvmArchiveTests": 28,
+    "focusedIncludedInDistinct112": true,
+    "pythonArchives": 7,
+    "webInspectorArchives": 12,
+    "typeScript": "passed",
+    "publicCycleDevBuilds": "passed",
+    "restoreJavaKotlinCompile": "passed",
+    "publicDiagnosticMarkersAbsent": true,
+    "diffCheck": "passed"
+  },
+  "corrections": {
+    "sqliteConnectionBefore": {
+      "before": {
+        "open": true
+      },
+      "after": {
+        "open": false,
+        "error": true
+      },
+      "inventory": {
+        "failed": true,
+        "code": "Error",
+        "connectionUnavailable": true
+      },
+      "exportPrepared": true
+    },
+    "sqliteConnectionAfter": {
+      "before": {
+        "open": true
+      },
+      "after": {
+        "open": true
+      },
+      "afterClose": {
+        "open": true
+      },
+      "inventoryIntegrity": "verified",
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      },
+      "preparedSourceA": true,
+      "discardBeforeWrite": true
+    },
+    "diagnosticWindow": {
+      "ownActivityWindowPresent": true,
+      "keepScreenOnFlagObserved": true
+    },
+    "noSqlOrSchemaChange": true
+  },
+  "artifacts": [
+    {
+      "name": "android-a-both",
+      "source": "A",
+      "sourceTargetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+      "operationId": "backup-45d575d9-c3c8-444a-9a0a-822238a508c9",
+      "formatVersion": 2,
+      "options": {
+        "includeEbooks": true,
+        "includeAudiobooks": true
+      },
+      "sourceCounts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      },
+      "status": "verified",
+      "receipt": {
+        "status": "verified",
+        "outputBytes": 137364,
+        "zipSha256": "93e3b7367cc3223b0aef959e02d9ab3dc82b1bb58032955162712c81bd6f2c2a",
+        "durationMs": 348,
+        "writeDurationMs": 289,
+        "destination": "saf",
+        "entries": [
+          {
+            "archivePath": "books.json",
+            "sizeBytes": 2348,
+            "sha256": "5366e0359fd8694779db6fab227d31fb40471fdca6fd64939821c64387841338",
+            "crc32": 2152265679,
+            "method": 8
+          },
+          {
+            "archivePath": "reading.json",
+            "sizeBytes": 1798,
+            "sha256": "3d4bc8b1dacfaa4091c23f4045846efc3250b15fa723e1ae49fdf957eccbbbbd",
+            "crc32": 2087426781,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000001.png",
+            "sizeBytes": 273,
+            "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb",
+            "crc32": 3245873203,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000002.png",
+            "sizeBytes": 266,
+            "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e",
+            "crc32": 2726407494,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000003.png",
+            "sizeBytes": 288,
+            "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae",
+            "crc32": 1084903839,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/a0fa9e46-a9b7-4e2f-991d-841faa336de5.epub",
+            "sizeBytes": 1281,
+            "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+            "crc32": 2046070536,
+            "method": 8
+          },
+          {
+            "archivePath": "media/audiobooks/5c5635db-ee12-4b48-b128-9c9b62232465.mp3",
+            "sizeBytes": 41700,
+            "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+            "crc32": 3861281128,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/0490a7d8-5e64-47b4-a732-4f3ccda7b908.pdf",
+            "sizeBytes": 131743,
+            "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+            "crc32": 3359586867,
+            "method": 8
+          }
+        ]
+      },
+      "transferSha256": "93e3b7367cc3223b0aef959e02d9ab3dc82b1bb58032955162712c81bd6f2c2a"
+    },
+    {
+      "name": "android-b-both",
+      "source": "B",
+      "sourceTargetId": "c963e4cf-51dc-4293-8114-8d1d821134ff",
+      "operationId": "backup-f4a25287-ed44-4d4e-9205-4229c5859f97",
+      "formatVersion": 2,
+      "options": {
+        "includeEbooks": true,
+        "includeAudiobooks": true
+      },
+      "sourceCounts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      },
+      "status": "verified",
+      "receipt": {
+        "status": "verified",
+        "outputBytes": 137373,
+        "zipSha256": "cf45c5e65dcf2e88e55b0a21e5c19e1d9539b7a495f5a20458f3e329460d3a9f",
+        "durationMs": 942,
+        "writeDurationMs": 806,
+        "destination": "saf",
+        "entries": [
+          {
+            "archivePath": "books.json",
+            "sizeBytes": 2360,
+            "sha256": "0de221ae97118352a4146e0617588487304fb935a38fc402ca398c2536028edb",
+            "crc32": 404366126,
+            "method": 8
+          },
+          {
+            "archivePath": "reading.json",
+            "sizeBytes": 1798,
+            "sha256": "2698658b4b6bc09633c71eac585d315a94ca02cfb105e2c61e122cc9014a6849",
+            "crc32": 186724112,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44100000-0000-4000-8000-000000000001.png",
+            "sizeBytes": 273,
+            "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb",
+            "crc32": 3245873203,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44100000-0000-4000-8000-000000000002.png",
+            "sizeBytes": 266,
+            "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e",
+            "crc32": 2726407494,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44100000-0000-4000-8000-000000000003.png",
+            "sizeBytes": 288,
+            "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae",
+            "crc32": 1084903839,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/f5b94d12-fc18-4478-bf3a-c36743f41a84.epub",
+            "sizeBytes": 1281,
+            "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+            "crc32": 2046070536,
+            "method": 8
+          },
+          {
+            "archivePath": "media/audiobooks/46615f1d-2a72-4714-a011-275bf9fdacdd.mp3",
+            "sizeBytes": 41700,
+            "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+            "crc32": 3861281128,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/31b71bad-c2fc-4483-985e-ac65f2f76f5e.pdf",
+            "sizeBytes": 131743,
+            "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+            "crc32": 3359586867,
+            "method": 8
+          }
+        ]
+      },
+      "transferSha256": "cf45c5e65dcf2e88e55b0a21e5c19e1d9539b7a495f5a20458f3e329460d3a9f"
+    },
+    {
+      "name": "android-a-fixed-both",
+      "source": "A corrected runtime",
+      "sourceTargetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+      "operationId": "backup-9f1669e5-d5c3-4842-b1b4-9f5bdc9b26d2",
+      "formatVersion": 2,
+      "options": {
+        "includeEbooks": true,
+        "includeAudiobooks": true
+      },
+      "sourceCounts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      },
+      "status": "verified",
+      "receipt": {
+        "status": "verified",
+        "outputBytes": 137366,
+        "zipSha256": "d5d70f90aa86c6c440768d070d6278c50460b347c88146e6a671fd237798a21f",
+        "durationMs": 1000,
+        "writeDurationMs": 866,
+        "destination": "saf",
+        "entries": [
+          {
+            "archivePath": "books.json",
+            "sizeBytes": 2348,
+            "sha256": "5366e0359fd8694779db6fab227d31fb40471fdca6fd64939821c64387841338",
+            "crc32": 2152265679,
+            "method": 8
+          },
+          {
+            "archivePath": "reading.json",
+            "sizeBytes": 1798,
+            "sha256": "3d4bc8b1dacfaa4091c23f4045846efc3250b15fa723e1ae49fdf957eccbbbbd",
+            "crc32": 2087426781,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000001.png",
+            "sizeBytes": 273,
+            "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb",
+            "crc32": 3245873203,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000002.png",
+            "sizeBytes": 266,
+            "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e",
+            "crc32": 2726407494,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000003.png",
+            "sizeBytes": 288,
+            "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae",
+            "crc32": 1084903839,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/a0fa9e46-a9b7-4e2f-991d-841faa336de5.epub",
+            "sizeBytes": 1281,
+            "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+            "crc32": 2046070536,
+            "method": 8
+          },
+          {
+            "archivePath": "media/audiobooks/5c5635db-ee12-4b48-b128-9c9b62232465.mp3",
+            "sizeBytes": 41700,
+            "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+            "crc32": 3861281128,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/0490a7d8-5e64-47b4-a732-4f3ccda7b908.pdf",
+            "sizeBytes": 131743,
+            "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+            "crc32": 3359586867,
+            "method": 8
+          }
+        ]
+      },
+      "transferSha256": "d5d70f90aa86c6c440768d070d6278c50460b347c88146e6a671fd237798a21f"
+    }
+  ],
+  "matrix": [
+    {
+      "source": "Android A",
+      "destination": "Chrome",
+      "realAndroidZip": true,
+      "safReadbackVerified": true,
+      "semanticEquivalent": true,
+      "reopened": true,
+      "recoveryTwice": true
+    },
+    {
+      "source": "Android A",
+      "destination": "Firefox",
+      "realAndroidZip": true,
+      "safReadbackVerified": true,
+      "semanticEquivalent": true,
+      "reopened": true,
+      "recoveryTwice": true
+    },
+    {
+      "source": "Android A",
+      "destination": "PWA Chrome installed",
+      "realAndroidZip": true,
+      "safReadbackVerified": true,
+      "semanticEquivalent": true,
+      "reopened": true,
+      "recoveryTwice": true
+    },
+    {
+      "source": "Android A",
+      "destination": "Android C",
+      "realAndroidZip": true,
+      "safReadbackVerified": true,
+      "semanticEquivalent": true,
+      "reopened": true,
+      "recoveryTwice": true
+    }
+  ],
+  "roundtripWithOriginalWeb": {
+    "synthetic": true,
+    "source": "original Web A",
+    "reports": [
+      {
+        "destination": "android-a-fixed-both-chrome-restore",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      },
+      {
+        "destination": "android-a-fixed-both-firefox-restore",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      },
+      {
+        "destination": "android-a-fixed-both-pwa-offline",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      }
+    ]
+  },
+  "acSeparation": {
+    "sourceState": "RECONCILED",
+    "destinationState": "RECONCILED",
+    "independentOperationIds": true,
+    "mediaReferencesDisjoint": true,
+    "attachmentIdsRemapped": true
+  },
+  "sourceASqliteUnchanged": {
+    "targetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+    "sha256": "9c326f13e9370dc19010f67b4b425dcc7a6582685e38145fe7b16bb294a529f1",
+    "unchanged": true
+  },
+  "finalC": {
+    "integrity": "verified",
+    "comparison": {
+      "status": "equivalent",
+      "semanticMatch": true,
+      "differences": [],
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      }
+    }
+  },
+  "pickerCancel": {
+    "phase": "complete",
+    "mode": "auto",
+    "targetId": "c963e4cf-51dc-4293-8114-8d1d821134ff",
+    "results": [
+      {
+        "name": "open source",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      },
+      {
+        "name": "real SAF picker result",
+        "expected": "CANCELLED",
+        "observed": "CANCELLED",
+        "passed": true
+      },
+      {
+        "name": "read cancelled journal",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      },
+      {
+        "name": "journal cancelled without writing",
+        "observed": "cancelled",
+        "expected": "cancelled",
+        "passed": true
+      },
+      {
+        "name": "owner closes source",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      },
+      {
+        "name": "closed session read rejected",
+        "expected": "INVALID_SESSION",
+        "observed": "INVALID_SESSION",
+        "passed": true
+      },
+      {
+        "name": "closed session write rejected",
+        "expected": "INVALID_SESSION",
+        "observed": "INVALID_SESSION",
+        "passed": true
+      },
+      {
+        "name": "new source session acquires released lease",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      },
+      {
+        "name": "close new session",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      }
+    ],
+    "operationId": "backup-935df4e8-486c-4b86-a42e-1ca4b7db1db3",
+    "expiresInMs": 300000,
+    "scenario": "cancel",
+    "sourceRevisionUnchanged": true,
+    "synthetic": true,
+    "hostPickerElapsedMs": 5034,
+    "hostElapsedMs": 6063
+  },
+  "nativeExpiry": {
+    "phase": "complete",
+    "mode": "idle-expiry",
+    "targetId": "c963e4cf-51dc-4293-8114-8d1d821134ff",
+    "results": [
+      {
+        "name": "open source",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      },
+      {
+        "name": "fresh native session valid",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      },
+      {
+        "name": "real five-minute native expiry",
+        "expected": "SESSION_EXPIRED",
+        "observed": "SESSION_EXPIRED",
+        "passed": true
+      },
+      {
+        "name": "expired source read rejected",
+        "expected": "SESSION_EXPIRED",
+        "observed": "SESSION_EXPIRED",
+        "passed": true
+      },
+      {
+        "name": "expired write rejected",
+        "expected": "SESSION_EXPIRED",
+        "observed": "SESSION_EXPIRED",
+        "passed": true
+      },
+      {
+        "name": "expired confirmation rejected",
+        "expected": "SESSION_EXPIRED",
+        "observed": "SESSION_EXPIRED",
+        "passed": true
+      },
+      {
+        "name": "foreign token cannot clean expired operation",
+        "expected": "INVALID_SESSION",
+        "observed": "INVALID_SESSION",
+        "passed": true
+      },
+      {
+        "name": "owner closes source",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      },
+      {
+        "name": "closed session read rejected",
+        "expected": "INVALID_SESSION",
+        "observed": "INVALID_SESSION",
+        "passed": true
+      },
+      {
+        "name": "closed session write rejected",
+        "expected": "INVALID_SESSION",
+        "observed": "INVALID_SESSION",
+        "passed": true
+      },
+      {
+        "name": "new source session acquires released lease",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      },
+      {
+        "name": "close new session",
+        "expected": "success",
+        "observed": "success",
+        "passed": true
+      }
+    ],
+    "operationId": "backup-fb87fe32-2284-474a-a6d3-cff04f37cdd2",
+    "expiresInMs": 300000,
+    "operationStarted": false,
+    "scenario": "expiry",
+    "sourceRevisionUnchanged": true,
+    "synthetic": true,
+    "hostPickerElapsedMs": null,
+    "hostElapsedMs": 302996
+  },
+  "pendingRestoreD": {
+    "before": {
+      "books": 0,
+      "covers": 0,
+      "attachments": 0,
+      "positions": 0,
+      "sessions": 0,
+      "progress": 0
+    },
+    "cancelled": {
+      "request": {
+        "requested": true,
+        "progress": "Copiando arquivos · Arquivos: 0/6 · Bytes: 0 bytes / 176 mil bytes"
+      },
+      "phase": "cancelled",
+      "operations": [
+        {
+          "operationId": "restore-ed41a20a-d272-4fe4-957a-c8e1f681e709",
+          "state": "CANCELLED",
+          "error": "CANCELLED",
+          "files": 6,
+          "receipts": 0,
+          "commit": false
+        }
+      ]
+    },
+    "sourceExportGate": {
+      "observed": "RECOVERY_REQUIRED",
+      "expected": "RECOVERY_REQUIRED",
+      "passed": true
+    },
+    "recovery": [
+      {
+        "operationId": "restore-ed41a20a-d272-4fe4-957a-c8e1f681e709",
+        "state": "CANCELLED"
+      }
+    ]
+  },
+  "retainedNativeExportA": {
+    "version": 1,
+    "operationId": "backup-3425c566-7ff3-42ab-afc5-1cfd6678fca1",
+    "stage": "selecting",
+    "sourceTargetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+    "sourceRevision": "8eb97f02a36c3c7e013ded4c6ea87ffe32b569f02a967a87d1040d46de8d40f5",
+    "errorCode": null,
+    "privateDestinationRecorded": false,
+    "entryCount": 0
+  },
+  "sourceANewExportGate": {
+    "targetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+    "observed": "RECOVERY_REQUIRED",
+    "expected": "RECOVERY_REQUIRED",
+    "passed": true
+  },
+  "sourceALease": {
+    "leaseFree": true,
+    "released": true
+  },
+  "retainedJournalPolicy": "A requires explicit native export journal review before another export; D is an intentionally cancelled restore fixture. No journal/output/staging was deleted or edited to unblock either target.",
+  "notHomologated": [
+    "recovery of an abandoned native export after context loss",
+    "cancel/abandon of an already selected expired output",
+    "cancellation during payload bytes",
+    "ENOSPC and permission revocation matrix",
+    "other SAF providers and existing-document replacement",
+    "Firefox external delivery",
+    "Chrome Android external delivery",
+    "Safari",
+    "M4A/M4B and large payloads",
+    "production restoration/migration/privacy policies"
+  ]
+}

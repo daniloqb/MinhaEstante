@@ -1,0 +1,507 @@
+{
+  "date": "2026-11-06",
+  "phase": "4.4A.1",
+  "syntheticOnly": true,
+  "branch": "feature/posse-independente",
+  "baseline": {
+    "vitest": {
+      "tests": 1101,
+      "files": 49
+    },
+    "gradle": "UP-TO-DATE reuse, not a new JVM run",
+    "adbDevices": []
+  },
+  "validation": {
+    "vitest": {
+      "tests": 1107,
+      "files": 49,
+      "failures": 0
+    },
+    "jvm": {
+      "tests": 112,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "instrumentedExecuted": 0,
+    "instrumentedCompiled": true,
+    "androidPhysicalExecuted": false,
+    "typescript": "passed",
+    "publicBuild": "passed",
+    "cycleBuild": "passed",
+    "restoretestCompileWithoutApk": "passed",
+    "devNativeCompile": "passed",
+    "publicIsolationAudit": "passed",
+    "crossCodecVerifiedArchives": 9
+  },
+  "exports": [
+    {
+      "name": "chrome-legacy",
+      "platform": "web",
+      "coordinator": "BackupService v1",
+      "destination": "legacy ZIP",
+      "bytes": 2262,
+      "sha256": "79a442d42a7cbc35f83ba1055bc3a0da0e0c376928f6b1a0d34a2303d6310d12",
+      "counts": null,
+      "verified": "v1 CRC checked separately"
+    },
+    {
+      "name": "chrome-ebook",
+      "platform": "web",
+      "coordinator": "BackupV2ExportCoordinator",
+      "destination": "test-opfs",
+      "bytes": 140307,
+      "sha256": "7b02eb64dfae9f39aa0fb7760d2be21c4daebca813186c7b1885d8f5f8dbbed7",
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 2,
+        "positions": 2,
+        "sessions": 3,
+        "progress": 3
+      },
+      "verified": "verified"
+    },
+    {
+      "name": "chrome-audio",
+      "platform": "web",
+      "coordinator": "BackupV2ExportCoordinator",
+      "destination": "test-opfs",
+      "bytes": 48590,
+      "sha256": "895f658a86ebc2e6c97602b3a62e3a83088c6f156424f498b824605b7a605854",
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 1,
+        "positions": 1,
+        "sessions": 3,
+        "progress": 3
+      },
+      "verified": "verified"
+    },
+    {
+      "name": "chrome-both",
+      "platform": "web",
+      "coordinator": "BackupV2ExportCoordinator",
+      "destination": "test-opfs",
+      "bytes": 182382,
+      "sha256": "c6a46be149c6394ec8032efac2a71b83f5c5acd326f7217680fccca3e08f55ee",
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      },
+      "verified": "verified"
+    },
+    {
+      "name": "firefox-both",
+      "platform": "web",
+      "coordinator": "BackupV2ExportCoordinator",
+      "destination": "test-opfs",
+      "bytes": 182382,
+      "sha256": "db9b56d16ab2fceec909054fbf41ac5106746e3381d590c839eab93073b3ebee",
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      },
+      "verified": "verified"
+    }
+  ],
+  "cycles": [
+    {
+      "name": "chrome-both-chrome-restore",
+      "status": "equivalent",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      }
+    },
+    {
+      "name": "chrome-ebook-chrome-restore",
+      "status": "equivalent",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 2,
+          "positions": 2,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 2,
+          "positions": 2,
+          "sessions": 3,
+          "progress": 3
+        }
+      }
+    },
+    {
+      "name": "chrome-audio-chrome-restore",
+      "status": "equivalent",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 1,
+          "positions": 1,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 1,
+          "positions": 1,
+          "sessions": 3,
+          "progress": 3
+        }
+      }
+    },
+    {
+      "name": "firefox-both-chrome-restore",
+      "status": "equivalent",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      }
+    },
+    {
+      "name": "chrome-both-firefox-restore",
+      "status": "equivalent",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      }
+    },
+    {
+      "name": "firefox-both-firefox-restore",
+      "status": "equivalent",
+      "comparison": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      },
+      "reopened": {
+        "status": "equivalent",
+        "semanticMatch": true,
+        "differences": [],
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        }
+      }
+    }
+  ],
+  "pwa": [
+    {
+      "stage": "installed",
+      "status": "equivalent"
+    },
+    {
+      "stage": "reopened-recovery",
+      "status": "equivalent"
+    },
+    {
+      "stage": "offline",
+      "status": "equivalent"
+    }
+  ],
+  "external": [
+    {
+      "name": "chrome-external",
+      "receipt": {
+        "status": "verified",
+        "destination": "web-external",
+        "outputBytes": 182380,
+        "zipSha256": "3a69471d41c146b1e758805eaa94553321bc667199b49968904ceaca8fc5c23a",
+        "entries": [
+          {
+            "archivePath": "books.json",
+            "sizeBytes": 2354,
+            "sha256": "5db2fe2f2d84b4a45062f00834ae42fa79235abd66fedf652400d3fee504c084",
+            "compressedBytes": 2354,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "reading.json",
+            "sizeBytes": 1798,
+            "sha256": "b346bfcbaf96e672dc3da6421aa656e7d8fc85939cc19f06ffb112405444f171",
+            "compressedBytes": 1798,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000001.png",
+            "sizeBytes": 273,
+            "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb",
+            "compressedBytes": 273,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000002.png",
+            "sizeBytes": 266,
+            "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e",
+            "compressedBytes": 266,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000003.png",
+            "sizeBytes": 288,
+            "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae",
+            "compressedBytes": 288,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "media/ebooks/94dcb88c-a8cf-4f95-885e-a79413ad66d1.epub",
+            "sizeBytes": 1281,
+            "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+            "compressedBytes": 1281,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "media/audiobooks/74721eda-4221-493e-8b16-4daf9bdd2506.mp3",
+            "sizeBytes": 41700,
+            "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+            "compressedBytes": 41700,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "media/ebooks/c1d9001b-6d88-4d64-add1-d575423a3e4c.pdf",
+            "sizeBytes": 131743,
+            "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+            "compressedBytes": 131743,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          }
+        ],
+        "durationMs": 709
+      },
+      "nativePicker": true,
+      "manualDialogInteractionIndependentlyObserved": false
+    },
+    {
+      "name": "chrome-both-pwa-external",
+      "receipt": {
+        "status": "verified",
+        "destination": "web-external",
+        "outputBytes": 182381,
+        "zipSha256": "d54a8fa6f5728f211c72fa94cc4de92ccf8ba74ca5e955b9bed6c868f85e5a44",
+        "entries": [
+          {
+            "archivePath": "books.json",
+            "sizeBytes": 2354,
+            "sha256": "48c9304f48c3e1227274c37f99189c8f26baaa3fff0fad56b4a1112e15dde538",
+            "compressedBytes": 2354,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "reading.json",
+            "sizeBytes": 1798,
+            "sha256": "acc94493f6375862e54b553f0f93f84a060e40f3858a1040a072ad9abeb26513",
+            "compressedBytes": 1798,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000001.png",
+            "sizeBytes": 273,
+            "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb",
+            "compressedBytes": 273,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000002.png",
+            "sizeBytes": 266,
+            "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e",
+            "compressedBytes": 266,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000003.png",
+            "sizeBytes": 288,
+            "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae",
+            "compressedBytes": 288,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "media/ebooks/7bd34e80-1b48-486e-b5f3-08dbb5c18b34.epub",
+            "sizeBytes": 1281,
+            "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+            "compressedBytes": 1281,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "media/audiobooks/133df274-6b47-4dcc-8d4d-d0ed400d67a2.mp3",
+            "sizeBytes": 41700,
+            "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+            "compressedBytes": 41700,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          },
+          {
+            "archivePath": "media/ebooks/2731f2fc-d139-42d5-9298-c3700d7497f2.pdf",
+            "sizeBytes": 131743,
+            "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+            "compressedBytes": 131743,
+            "method": 0,
+            "dataDescriptor": true,
+            "zip64": false
+          }
+        ],
+        "durationMs": 700.4000000000233
+      },
+      "nativePicker": true,
+      "manualDialogInteractionIndependentlyObserved": false
+    }
+  ],
+  "nativeOrigins": {
+    "androidToChrome": "pending",
+    "androidToFirefox": "pending",
+    "androidToPwa": "pending",
+    "androidToAndroid": "pending",
+    "webToAndroid": "historical 4.4A; not repeated",
+    "nativeAbOwnership": "pending physical; JVM policy tests only"
+  },
+  "scope": {
+    "apkGenerated": false,
+    "installed": false,
+    "capSync": false,
+    "databaseMigration": false,
+    "personalBackupAccess": false,
+    "stagingDeleted": false,
+    "commit": false,
+    "push": false,
+    "release": false
+  },
+  "decision": "NO-GO 4.4B"
+}

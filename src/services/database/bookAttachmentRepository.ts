@@ -6,6 +6,7 @@ import {
 } from '../../types/digitalMedia';
 import { IBookAttachmentRepository, IDatabaseService, DbBookAttachmentRow } from './types';
 import { DatabaseService } from './databaseService';
+import { RestoreImportContext } from './restoreImportContext';
 
 export class BookAttachmentRepository implements IBookAttachmentRepository {
   private db: IDatabaseService;
@@ -113,6 +114,14 @@ export class BookAttachmentRepository implements IBookAttachmentRepository {
     );
 
     return attachment;
+  }
+
+  async importRestored(row: BookAttachment, scope: RestoreImportContext): Promise<BookAttachment> {
+    RestoreImportContext.assert(scope,this.db);
+    // Reuse all existing slot/FK/format checks, then preserve the verified source dates.
+    await this.create(row);
+    await this.db.execute('UPDATE book_attachments SET created_at = ?, updated_at = ? WHERE id = ?;', [row.createdAt,row.updatedAt,row.id]);
+    return row;
   }
 
   async getById(id: string): Promise<BookAttachment | null> {

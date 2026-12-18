@@ -8,6 +8,7 @@ export interface WoodPalette {
   woodBorder: string; // Border filigree
   goldPrimary: string; // Primary gold/brass
   textOnGold: string;
+  textOnWoodBorder: string;
   paperSurface: string; // Aged paper
   paperSurfaceElevated: string;
   paperBorder: string;
@@ -18,6 +19,9 @@ export interface WoodPalette {
   starGold: string;
   starWood: string;
   errorRustic: string;
+  successTextOnPaper: string;
+  infoTextOnPaper: string;
+  warningTextOnPaper: string;
 }
 
 export const DarkWalnutPalette: WoodPalette = {
@@ -27,19 +31,23 @@ export const DarkWalnutPalette: WoodPalette = {
   woodShelf: '#6E3F21',
   woodShelfHighlight: '#94582E',
   woodShelfShadow: '#150A04',
-  woodBorder: '#8B5A33',
+  woodBorder: '#BD9269',
   goldPrimary: '#E8C98A',
   textOnGold: '#221006',
-  paperSurface: '#F3E6CF',
-  paperSurfaceElevated: '#FAF1DF',
-  paperBorder: '#D0BA95',
+  textOnWoodBorder: '#221006',
+  paperSurface: '#2B1D16',
+  paperSurfaceElevated: '#39271D',
+  paperBorder: '#826347',
   textOnWood: '#FDF8F0',
   textSecondaryOnWood: '#DFCAAE',
-  textOnPaper: '#221006',
-  textSecondaryOnPaper: '#523422',
+  textOnPaper: '#F4E7D2',
+  textSecondaryOnPaper: '#D3BA9D',
   starGold: '#E8C98A',
   starWood: '#8A4B12',
-  errorRustic: '#C93B2B',
+  errorRustic: '#FF9B86',
+  successTextOnPaper: '#8AE0B6',
+  infoTextOnPaper: '#A5CBFF',
+  warningTextOnPaper: '#E8C98A',
 };
 
 export const LightOakPalette: WoodPalette = {
@@ -52,6 +60,7 @@ export const LightOakPalette: WoodPalette = {
   woodBorder: '#8A5D3B',
   goldPrimary: '#E8C98A', // High contrast brass gold
   textOnGold: '#26160B',
+  textOnWoodBorder: '#FFFFFF',
   paperSurface: '#FAF4EB',
   paperSurfaceElevated: '#FFFFFF',
   paperBorder: '#D9C8B2',
@@ -62,6 +71,9 @@ export const LightOakPalette: WoodPalette = {
   starGold: '#D4881E',
   starWood: '#8A4B12',
   errorRustic: '#B82E20',
+  successTextOnPaper: '#065F46',
+  infoTextOnPaper: '#1E40AF',
+  warningTextOnPaper: '#92400E',
 };
 
 export function getPalette(isLightOak: boolean): WoodPalette {

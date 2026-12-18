@@ -17,7 +17,37 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(DigitalLibraryStoragePlugin.class);
+        if (BuildConfig.AUDIOBOOK_ENABLED && getPackageName().equals(BuildConfig.APPLICATION_ID) && (getPackageName().equals("com.booknookapp") || getPackageName().equals("com.booknookapp.dev") || getPackageName().equals("com.booknookapp.homolog"))) {
+            try { registerPlugin(Class.forName("com.booknookapp.AudiobookPlugin").asSubclass(com.getcapacitor.Plugin.class)); }
+            catch (ClassNotFoundException ignored) { /* Audio is absent from diagnostic variants. */ }
+        }
+        if (BuildConfig.BACKUP_ENABLED && getPackageName().equals(BuildConfig.APPLICATION_ID)
+                && (getPackageName().equals("com.booknookapp") || getPackageName().equals("com.booknookapp.dev") || getPackageName().equals("com.booknookapp.homolog"))) {
+            try {
+                registerPlugin(Class.forName("com.booknookapp.BackupV2ExportPlugin").asSubclass(com.getcapacitor.Plugin.class));
+                registerPlugin(Class.forName("com.booknookapp.LibraryActivationPlugin").asSubclass(com.getcapacitor.Plugin.class));
+                registerPlugin(Class.forName("com.booknookapp.PdfReaderPlugin").asSubclass(com.getcapacitor.Plugin.class));
+                registerPlugin(Class.forName("com.booknookapp.EpubReaderPlugin").asSubclass(com.getcapacitor.Plugin.class));
+                registerPlugin(Class.forName("com.booknookapp.BackupV2RestorePlugin").asSubclass(com.getcapacitor.Plugin.class));
+                registerPlugin(Class.forName("com.booknookapp.BackupRestoreExecutionPlugin").asSubclass(com.getcapacitor.Plugin.class));
+                registerPlugin(Class.forName("com.booknookapp.SyntheticBackupExportPlugin").asSubclass(com.getcapacitor.Plugin.class));
+            } catch (ClassNotFoundException ignored) { /* Functional services are packaged only in enabled source sets. */ }
+        }
+        if (BuildConfig.DEBUG && getPackageName().equals("com.booknookapp.restoretest")) {
+            try {
+                registerPlugin(Class.forName("com.booknookapp.BackupV2RestorePlugin").asSubclass(com.getcapacitor.Plugin.class));
+                registerPlugin(Class.forName("com.booknookapp.BackupRestoreExecutionPlugin").asSubclass(com.getcapacitor.Plugin.class));
+                registerPlugin(Class.forName("com.booknookapp.SyntheticBackupExportPlugin").asSubclass(com.getcapacitor.Plugin.class));
+            } catch (ClassNotFoundException ignored) { /* Synthetic diagnostic only. */ }
+        }
         super.onCreate(savedInstanceState);
+        // Long synthetic validation must not suspend its WebView on auto-lock.
+        // This affects only this visible diagnostic window, never device settings.
+        if (BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.equals("com.booknookapp.restoretest")
+                && getPackageName().equals("com.booknookapp.restoretest")) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         if (bridge != null && bridge.getWebView() != null) {
             bridge.getWebView().addJavascriptInterface(new AndroidBridge(), "AndroidApp");
         }

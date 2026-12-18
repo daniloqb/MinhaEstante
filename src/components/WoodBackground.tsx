@@ -13,6 +13,7 @@ export const WoodBackground: React.FC<WoodBackgroundProps> = ({ palette, childre
       className={`min-h-screen min-h-[100dvh] w-full relative flex flex-col transition-colors duration-300 ${className}`}
       style={{
         backgroundColor: palette.woodMedium,
+        colorScheme: palette.isLightOak ? 'light' : 'dark',
       }}
     >
       {/* 

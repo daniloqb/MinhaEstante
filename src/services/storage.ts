@@ -1,6 +1,13 @@
-import { Book, EstanteStats, ReadingStatus, BookFormat, getBookFormats, hasBookFormat } from '../types/book';
-import { bookRepository } from './database/bookRepository';
+import { assertActiveCover } from './library/coverOwnership';
+import { activeCatalogId, restoredCatalogActive } from './library/activeCatalog';
+import { Capacitor } from '@capacitor/core';
+import { Book, EstanteStats, ReadingStatus, BookFormat, getBookFormats, hasBookFormat, isBookOwned } from '../types/book';
+import { bookRepository, BookRepository } from './database/bookRepository';
+import { hasPersistedWebCatalog } from './database/webPersistentDatabaseAdapter';
+import { DatabaseService } from './database/databaseService';
 import { CoverStorageService } from './storage/coverStorageService';
+import {defaultShelfPresentation, presentationTab, validateShelfPresentation, type ShelfPresentation, type LoanPresentation} from './storage/shelfPresentation';
+import type {ShelfTab, GroupByMode} from '../types/book';
 
 export const STORAGE_KEY_BOOKS = 'minha_estante_livros_v1';
 export const STORAGE_KEY_SCHEMA_VERSION = 'minha_estante_schema_version';
@@ -76,15 +83,19 @@ export function areBooksDuplicate(a: Partial<Book>, b: Partial<Book>): boolean {
  * Mescla dois registros duplicados em um único registro preservando informações
  */
 export function mergeDuplicateBooks(a: Book, b: Book): Book {
-  // Combina posse física
-  const combinedTenhoFisico = Boolean(a.tenho_fisico || b.tenho_fisico);
+  // Combina declarações de posse apenas na mesclagem explícita de registros
+  const combinedTenhoFisico = isBookOwned(a) || isBookOwned(b);
 
-  // Status de leitura: 'lido' tem precedência sobre 'quero_ler' que tem precedência sobre 'nenhum'
+  // Mantém a precedência de Lido e preserva também os estados Lendo e Abandonado.
   let combinedStatus: ReadingStatus = 'nenhum';
   if (a.status_leitura === 'lido' || b.status_leitura === 'lido') {
     combinedStatus = 'lido';
+  } else if (a.status_leitura === 'lendo' || b.status_leitura === 'lendo') {
+    combinedStatus = 'lendo';
   } else if (a.status_leitura === 'quero_ler' || b.status_leitura === 'quero_ler') {
     combinedStatus = 'quero_ler';
+  } else if (a.status_leitura === 'abandonado' || b.status_leitura === 'abandonado') {
+    combinedStatus = 'abandonado';
   }
 
   // Preserva nota, ano e mês de leitura
@@ -141,36 +152,16 @@ export function migrateLegacyBooks(rawBooks: any[], deduplicate = true): Book[] 
 
   // 1. Converte campos individuais para cada livro
   const converted: Book[] = rawBooks.map((raw, idx) => {
-    let tenho_fisico = false;
-    let status_leitura: ReadingStatus = 'nenhum';
-
-    if (typeof raw.tenho_fisico === 'boolean') {
-      tenho_fisico = raw.tenho_fisico;
-    }
-
     const legacyIndicator = String(raw.status_leitura || raw.status || raw.categoria || '').toLowerCase().trim();
-    if (legacyIndicator === 'lido' || legacyIndicator === 'lidos') {
-      status_leitura = 'lido';
-      if (typeof raw.tenho_fisico !== 'boolean') tenho_fisico = false;
-    } else if (legacyIndicator === 'quero_ler' || legacyIndicator === 'desejo') {
-      status_leitura = 'quero_ler';
-      if (typeof raw.tenho_fisico !== 'boolean') tenho_fisico = false;
-    } else if (
-      legacyIndicator === 'meus_livros' ||
-      legacyIndicator === 'meus livros' ||
-      legacyIndicator === 'tenho' ||
-      legacyIndicator === 'possui'
-    ) {
-      tenho_fisico = true;
-      status_leitura = 'nenhum';
-    } else if (legacyIndicator === 'nenhum') {
-      status_leitura = 'nenhum';
-      if (typeof raw.tenho_fisico !== 'boolean') {
-        tenho_fisico = raw.formato !== 'ebook' && raw.formato !== 'audiolivro';
-      }
-    } else if (typeof raw.tenho_fisico !== 'boolean') {
-      tenho_fisico = raw.formato !== 'ebook' && raw.formato !== 'audiolivro';
-    }
+    // Um booleano histórico explícito tem precedência sobre qualquer categoria antiga.
+    const tenho_fisico = typeof raw.tenho_fisico === 'boolean'
+      ? raw.tenho_fisico
+      : ['meus_livros', 'meus livros', 'tenho', 'possui'].includes(legacyIndicator);
+    const legacyStatuses: Record<string, ReadingStatus> = {
+      lido: 'lido', lidos: 'lido', quero_ler: 'quero_ler', desejo: 'quero_ler',
+      lendo: 'lendo', abandonado: 'abandonado', nenhum: 'nenhum',
+    };
+    const status_leitura = legacyStatuses[legacyIndicator] || 'nenhum';
 
     const rawFormato: BookFormat =
       raw.formato === 'audiolivro' ? 'audiolivro' : raw.formato === 'ebook' ? 'ebook' : 'fisico';
@@ -212,8 +203,8 @@ export function migrateLegacyBooks(rawBooks: any[], deduplicate = true): Book[] 
       anoLeitura: raw.anoLeitura != null ? parseInt(raw.anoLeitura, 10) || null : null,
       nota: raw.nota != null ? parseInt(raw.nota, 10) || null : null,
       observacoes: raw.observacoes || null,
-      dataCadastro: raw.dataCadastro || Date.now(),
-      dataAtualizacao: raw.dataAtualizacao || Date.now(),
+      dataCadastro: raw.dataCadastro ?? Date.now(),
+      dataAtualizacao: raw.dataAtualizacao ?? Date.now(),
     };
   });
 
@@ -237,6 +228,11 @@ export function migrateLegacyBooks(rawBooks: any[], deduplicate = true): Book[] 
 }
 
 export const BookStorage = {
+  async shouldImportLegacyCatalog(): Promise<boolean> {
+    if (restoredCatalogActive()) return false;
+    if (Capacitor.isNativePlatform() || typeof window === 'undefined') return true;
+    return !await hasPersistedWebCatalog();
+  },
   loadBooks(): Book[] {
     try {
       let data = localStorage.getItem(STORAGE_KEY_BOOKS);
@@ -291,8 +287,8 @@ export const BookStorage = {
       await CoverStorageService.warmDisplayCache(books);
       return books;
     } catch (err) {
-      console.error('Falha ao carregar livros do SQLite:', err);
-      return [];
+      console.error('Falha ao acessar a biblioteca persistida.');
+      throw err;
     }
   },
 
@@ -320,15 +316,37 @@ export const BookStorage = {
    * Persiste lote de livros no SQLite com transação atômica (usado em restauração de backup)
    */
   async saveAllBooksToDatabase(books: Book[]): Promise<number> {
-    await bookRepository.initialize();
-    await bookRepository.clearAll();
-    return await bookRepository.bulkInsert(books);
+    // Preserve the pre-existing native batch flow; this phase changes Web durability only.
+    if (Capacitor.isNativePlatform() && !restoredCatalogActive()) {
+      return DatabaseService.getInstance().withLibraryOperation(async db => {
+        const repo = new BookRepository(db);
+        await repo.clearAll();
+        return repo.bulkInsert(books);
+      });
+    }
+    // Non-destructive Web upsert. Removal belongs to the explicit delete/restore flows.
+    return DatabaseService.getInstance().runIsolatedInTransaction(async (tx) => {
+      const repo = new BookRepository(tx);
+      const current = new Map((await repo.getAll()).map((book) => [book.id, book]));
+      const ids = new Set<number>();
+      for (const book of books) {
+        if (ids.has(book.id)) throw new Error('ATTACHMENT_CONFLICT');
+        ids.add(book.id);
+        const old = current.get(book.id);
+        assertActiveCover(book.capaLocalPath,old?.capaLocalPath);
+        if (old) {
+          if (book.uuid && old.uuid && book.uuid !== old.uuid) throw new Error('ATTACHMENT_CONFLICT');
+          await repo.update({ ...book, uuid: old.uuid });
+        } else { await repo.insert(book); }
+      }
+      return books.length;
+    });
   },
 
   saveAllBooks(books: Book[]): void {
     // Mantido como fallback de compatibilidade para exportadores
     try {
-      localStorage.setItem(STORAGE_KEY_BOOKS, JSON.stringify(books));
+      localStorage.setItem(restoredCatalogActive() ? `library-${activeCatalogId()}-books` : STORAGE_KEY_BOOKS, JSON.stringify(books));
     } catch (e) {
       console.warn('Fallback localStorage atingiu cota ou indisponível:', e);
     }
@@ -383,8 +401,7 @@ export const BookStorage = {
 
   computeStats(books: Book[]): EstanteStats {
     const currentYear = new Date().getFullYear();
-    // Meus Livros: tenho_fisico === true
-    const meusLivros = books.filter((b) => b.tenho_fisico);
+    const meusLivros = books.filter(isBookOwned);
     // Lidos: status_leitura === 'lido'
     const lidos = books.filter((b) => b.status_leitura === 'lido');
     // Quero Ler: status_leitura === 'quero_ler'
@@ -437,6 +454,7 @@ export const BookStorage = {
       .slice(0, 8);
 
     return {
+      totalRegistros: books.length,
       totalMeusLivros: meusLivros.length,
       totalLidos: lidos.length,
       totalQueroLer: queroLer.length,
@@ -447,9 +465,9 @@ export const BookStorage = {
       lidosPorAno: porAno,
       topAutores,
       topGeneros,
-      totalEbooks: books.filter((b) => hasBookFormat(b, 'ebook') || b.formato === 'ebook').length,
-      totalAudiolivros: books.filter((b) => hasBookFormat(b, 'audiolivro') || b.formato === 'audiolivro').length,
-      totalFisicos: books.filter((b) => hasBookFormat(b, 'fisico') || b.formato === 'fisico' || b.tenho_fisico).length,
+      totalEbooks: books.filter((b) => hasBookFormat(b, 'ebook')).length,
+      totalAudiolivros: books.filter((b) => hasBookFormat(b, 'audiolivro')).length,
+      totalFisicos: books.filter((b) => hasBookFormat(b, 'fisico')).length,
     };
   },
 
@@ -519,7 +537,7 @@ export const BookStorage = {
       escapeCsv(b.descricao),
       escapeCsv(b.capaUrl),
       b.formato || 'fisico',
-      b.tenho_fisico ? 'sim' : 'nao',
+      isBookOwned(b) ? 'sim' : 'nao',
       escapeCsv(b.status_leitura),
       b.mesLeitura ?? '',
       b.anoLeitura ?? '',
@@ -674,13 +692,15 @@ export const BookStorage = {
 
       if (statusLeituraIdx >= 0 && statusLeituraIdx < cols.length) {
         const val = cols[statusLeituraIdx].toLowerCase().trim();
-        if (val.includes('lido') || val === 'read') status_leitura = 'lido';
+        if (val === 'lendo') status_leitura = 'lendo';
+        else if (val === 'abandonado') status_leitura = 'abandonado';
+        else if (val.includes('lido') || val === 'read') status_leitura = 'lido';
         else if (val.includes('quero') || val.includes('wish')) status_leitura = 'quero_ler';
         else status_leitura = 'nenhum';
       } else if (legacyStatusIdx >= 0 && legacyStatusIdx < cols.length) {
         const val = cols[legacyStatusIdx].toLowerCase().trim();
         if (val.includes('meus') || val.includes('tenho')) {
-          tenho_fisico = true;
+          if (tenhoFisicoIdx < 0) tenho_fisico = true;
           status_leitura = 'nenhum';
         } else if (val.includes('lido')) {
           status_leitura = 'lido';
@@ -689,10 +709,12 @@ export const BookStorage = {
         }
       }
 
-      let formato: 'fisico' | 'ebook' = 'fisico';
+      let formato: BookFormat = 'fisico';
       if (formatoIdx >= 0 && formatoIdx < cols.length) {
         const val = cols[formatoIdx].toLowerCase().trim();
-        if (val.includes('ebook') || val.includes('e-book') || val.includes('digital')) {
+        if (val.includes('audiolivro') || val.includes('audiobook')) {
+          formato = 'audiolivro';
+        } else if (val.includes('ebook') || val.includes('e-book') || val.includes('digital')) {
           formato = 'ebook';
         }
       }
@@ -761,10 +783,10 @@ export const BookStorage = {
     localStorage.setItem(STORAGE_KEY_VIEW_MODE, mode);
   },
 
-  loadGroupBy(): 'ANO' | 'AUTOR' | 'GENERO' {
-    return (localStorage.getItem(STORAGE_KEY_GROUP_BY) as 'ANO' | 'AUTOR' | 'GENERO') || 'AUTOR';
+  loadGroupBy(): GroupByMode {
+    return (localStorage.getItem(STORAGE_KEY_GROUP_BY) as GroupByMode) || 'AUTOR';
   },
-  saveGroupBy(group: 'ANO' | 'AUTOR' | 'GENERO'): void {
+  saveGroupBy(group: GroupByMode): void {
     localStorage.setItem(STORAGE_KEY_GROUP_BY, group);
   },
 
@@ -780,6 +802,49 @@ export const BookStorage = {
   },
   saveSortBy(sort: 'DATA_LEITURA' | 'TITULO' | 'AUTOR' | 'NOTA' | 'DATA_CADASTRO'): void {
     localStorage.setItem(STORAGE_KEY_SORT_BY, sort);
+  },
+
+  // Presentation only. Read after SQLite startup has resolved the process catalog.
+  loadShelfPresentation(tab: ShelfTab, catalogId = activeCatalogId()): ShelfPresentation {
+    const key = `minha_estante_shelf_v1:${encodeURIComponent(catalogId)}:${presentationTab(tab)}`;
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw !== null) {
+        const record = JSON.parse(raw);
+        return validateShelfPresentation(record?.version === 1 ? record.preferences : null, tab);
+      }
+      // Old global choices have no tab identity. Preserve them once, solely in original/Meus Livros.
+      // Other tabs and isolated catalogs start with their own defaults; old keys remain intact.
+      if (catalogId === 'original' && presentationTab(tab) === 'todos') {
+        const groupBy = localStorage.getItem(STORAGE_KEY_GROUP_BY);
+        const sortBy = localStorage.getItem(STORAGE_KEY_SORT_BY);
+        const viewMode = localStorage.getItem(STORAGE_KEY_VIEW_MODE);
+        if (groupBy || sortBy || viewMode) {
+          const preferences = validateShelfPresentation({...defaultShelfPresentation(tab), groupBy, sortBy, viewMode}, tab);
+          this.saveShelfPresentation(tab, preferences, catalogId);
+          return preferences;
+        }
+      }
+    } catch { /* Invalid/unavailable preferences cannot prevent access to books. */ }
+    return defaultShelfPresentation(tab);
+  },
+  saveShelfPresentation(tab: ShelfTab, preferences: ShelfPresentation, catalogId = activeCatalogId()): void {
+    try {
+      localStorage.setItem(`minha_estante_shelf_v1:${encodeURIComponent(catalogId)}:${presentationTab(tab)}`,
+        JSON.stringify({version: 1, preferences: validateShelfPresentation(preferences, tab)}));
+    } catch { /* The current screen can still retain the choice in memory. */ }
+  },
+  loadLoanPresentation(catalogId = activeCatalogId()): LoanPresentation {
+    try {
+      const record = JSON.parse(localStorage.getItem(`minha_estante_shelf_v1:${encodeURIComponent(catalogId)}:emprestados`) || 'null');
+      if (record?.version === 1) return {activeTab: record.preferences?.activeTab === 'historico' ? 'historico' : 'ativos',
+        searchQuery: typeof record.preferences?.searchQuery === 'string' ? record.preferences.searchQuery.slice(0, 2000) : ''};
+    } catch { /* Preserve the existing empty/default loan view. */ }
+    return {activeTab: 'ativos', searchQuery: ''};
+  },
+  saveLoanPresentation(preferences: LoanPresentation, catalogId = activeCatalogId()): void {
+    try {localStorage.setItem(`minha_estante_shelf_v1:${encodeURIComponent(catalogId)}:emprestados`, JSON.stringify({version: 1, preferences}));}
+    catch { /* Current choices remain usable without storage. */ }
   },
 
   loadGoogleBooksApiKey(): string {

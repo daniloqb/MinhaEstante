@@ -1,6 +1,7 @@
 import { ReadingSession, ReadingSessionStatus } from '../../types/digitalMedia';
 import { IReadingSessionRepository, IDatabaseService, DbReadingSessionRow } from './types';
 import { DatabaseService } from './databaseService';
+import { RestoreImportContext } from './restoreImportContext';
 
 export class ReadingSessionRepository implements IReadingSessionRepository {
   private db: IDatabaseService;
@@ -77,6 +78,27 @@ export class ReadingSessionRepository implements IReadingSessionRepository {
     );
 
     return session;
+  }
+
+  async importRestored(row: ReadingSession, scope: RestoreImportContext): Promise<ReadingSession> {
+    RestoreImportContext.assert(scope,this.db);
+    if (!['active','completed','abandoned'].includes(row.status) || !Number.isSafeInteger(row.startedAt)
+      || row.updatedAt < row.startedAt || await this.getById(row.id)
+      || row.status === 'active' && await this.getActiveSession(row.bookId)
+      || !(await this.db.query('SELECT id FROM books WHERE id = ? LIMIT 1;', [row.bookId])).length) throw new Error('Restore session invalid');
+    await this.db.execute(`INSERT INTO reading_sessions (id, book_id, status, started_at, completed_at, abandoned_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?);`, [row.id,row.bookId,row.status,row.startedAt,row.completedAt ?? null,row.abandonedAt ?? null,row.updatedAt]);
+    return row;
+  }
+
+  /** A completed manual/terminal event. Does not take over any independently active session. */
+  async recordCompleted(bookId:number):Promise<ReadingSession> {
+    await this.initialize();
+    const now=Date.now();
+    const row:ReadingSession={id:crypto.randomUUID(),bookId,status:'completed',startedAt:now,completedAt:now,abandonedAt:null,updatedAt:now};
+    await this.db.execute(`INSERT INTO reading_sessions (id,book_id,status,started_at,completed_at,abandoned_at,updated_at)
+      VALUES (?,?,?,?,?,?,?);`,[row.id,row.bookId,row.status,row.startedAt,row.completedAt,row.abandonedAt,row.updatedAt]);
+    return row;
   }
 
   async getActiveSession(bookId: number): Promise<ReadingSession | null> {

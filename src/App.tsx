@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {ReadingFeatureGate} from './components/ReadingFeatureGate';
+import React, { useState, useEffect, useMemo, useCallback, useLayoutEffect } from 'react';
 import {
   Book,
   BookFormat,
@@ -9,14 +10,16 @@ import {
   SortOption,
   SearchResultBook,
   BookLoan,
-  isBookInTab,
-  hasBookFormat,
   getBookFormats,
   toggleBookFormat,
+  updateBookFormats,
+  isBookOwned,
   formatFormatNames,
 } from './types/book';
 import { getPalette } from './theme/woodTheme';
 import { BookStorage, areBooksDuplicate } from './services/storage';
+import {defaultShelfPresentation, presentationTab, shelfPresentationTabs, type ShelfPresentation, type PresentationTab} from './services/storage/shelfPresentation';
+import {selectShelfBooks} from './features/shelf/presentation';
 import { BookDiscoveryEngine, ProviderStatus } from './features/book-discovery';
 import { DiscoveryNavigationContext } from './features/home-feed';
 import { NativeService } from './services/nativeService';
@@ -38,24 +41,39 @@ import { LoansScreen } from './screens/LoansScreen';
 import { BookDetailScreen } from './screens/BookDetailScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { ManualBookScreen } from './screens/ManualBookScreen';
-import { StatsScreen } from './screens/StatsScreen';
+import { ContextualEntryProvider } from './components/journey/ContextualEntryProvider';
+import { JourneyScreen } from './screens/JourneyScreen';
+import { activeCatalogId } from './services/library/activeCatalog';
 import { SettingsBackupScreen } from './screens/SettingsBackupScreen';
-import { CheckCircle2, AlertTriangle } from 'lucide-react';
+import { useI18n } from './i18n/I18nContext';
+import { CheckCircle2 } from 'lucide-react';
 
 export const App: React.FC = () => {
+  const { t, locale } = useI18n();
   // App Persistent State (gerenciado via SQLite nativo)
   const [books, setBooks] = useState<Book[]>([]);
   const [isDbReady, setIsDbReady] = useState<boolean>(false);
   const [isLightOak, setIsLightOak] = useState<boolean>(() => BookStorage.loadTheme());
-  const [viewMode, setViewMode] = useState<ViewMode>(() => BookStorage.loadViewMode());
-  const [groupBy, setGroupBy] = useState<GroupByMode>(() => BookStorage.loadGroupBy());
   const [googleBooksApiKey, setGoogleBooksApiKey] = useState<string>(() => BookStorage.loadGoogleBooksApiKey());
   const [geminiApiKey, setGeminiApiKey] = useState<string>(() => BookStorage.loadGeminiApiKey());
   const [googleApiKey, setGoogleApiKey] = useState<string>(() => BookStorage.loadApiKey());
 
   // Navigation State
   const [currentTab, setCurrentTab] = useState<MainTab>('INICIO');
+  const [journeyInitialArea, setJourneyInitialArea] = useState<'diary' | 'quotes'>('diary');
   const [selectedBookDetail, setSelectedBookDetail] = useState<Book | null>(null);
+  const relatedBookStack = React.useRef<Book[]>([]);
+  const bookCatalogRef = React.useRef(books); bookCatalogRef.current = books;
+  const handleBookBack = useCallback(() => {
+    let previous = relatedBookStack.current.pop();
+    while (previous) {
+      const identity = previous;
+      const current = bookCatalogRef.current.find(book => book.id === identity.id && book.uuid === identity.uuid);
+      if (current) { setSelectedBookDetail(current); return; }
+      previous = relatedBookStack.current.pop();
+    }
+    setSelectedBookDetail(null);
+  }, []);
   const [isManualRegisterOpen, setIsManualRegisterOpen] = useState(false);
 
   // Modals & Sheets
@@ -68,17 +86,29 @@ export const App: React.FC = () => {
     existingBook: Book;
   } | null>(null);
 
-  // Livro que ficou sem posse e sem status de leitura
-  const [orphanConflictBook, setOrphanConflictBook] = useState<Book | null>(null);
-
-  // Shelf Filtering State - Estante unificada (Todos / Lidos / Quero Ler) e formato
+  // Presentation choices are loaded only after startup has resolved the active catalog.
   const [statusTab, setStatusTab] = useState<ShelfTab>('todos');
-  const [selectedFormat, setSelectedFormat] = useState<BookFormat | null>(null);
-  const [sortBy, setSortBy] = useState<SortOption>(() => BookStorage.loadSortBy());
-  const [textQuery, setTextQuery] = useState('');
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
-  const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
-  const [selectedRatingMin, setSelectedRatingMin] = useState<number | null>(null);
+  const [shelfByTab, setShelfByTab] = useState<Partial<Record<PresentationTab, ShelfPresentation>>>({});
+  const presentation = shelfByTab[presentationTab(statusTab)] ?? defaultShelfPresentation(statusTab);
+  const {viewMode, groupBy, sortBy, textQuery, selectedYear, selectedGenre, selectedRatingMin, selectedFormat} = presentation;
+  const updateShelfPresentation = (patch: Partial<ShelfPresentation>) => {
+    const next = {...presentation, ...patch};
+    BookStorage.saveShelfPresentation(statusTab, next);
+    setShelfByTab(previous => ({...previous, [presentationTab(statusTab)]: next}));
+  };
+  const setTextQuery = (textQuery: string) => updateShelfPresentation({textQuery});
+  const setSelectedYear = (selectedYear: number | null) => updateShelfPresentation({selectedYear});
+  const setSelectedGenre = (selectedGenre: string | null) => updateShelfPresentation({selectedGenre});
+  const setSelectedRatingMin = (selectedRatingMin: number | null) => updateShelfPresentation({selectedRatingMin});
+  const setSelectedFormat = (selectedFormat: BookFormat | null) => updateShelfPresentation({selectedFormat});
+  const detailShelfScroll = React.useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!selectedBookDetail && currentTab === 'ESTANTE' && detailShelfScroll.current !== null) {
+      const top = detailShelfScroll.current;
+      detailShelfScroll.current = null;
+      window.scrollTo({top, behavior: 'instant'});
+    }
+  }, [selectedBookDetail, currentTab]);
 
   // Toast Notification State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -95,7 +125,6 @@ export const App: React.FC = () => {
   const tabStackRef = React.useRef<MainTab[]>(['INICIO']);
   const historyDepthRef = React.useRef<number>(0);
   const navStateRef = React.useRef({
-    orphanConflictBook,
     duplicateConflict,
     loanModalBook,
     editingBookInModal,
@@ -107,7 +136,6 @@ export const App: React.FC = () => {
   });
 
   navStateRef.current = {
-    orphanConflictBook,
     duplicateConflict,
     loanModalBook,
     editingBookInModal,
@@ -137,13 +165,15 @@ export const App: React.FC = () => {
 
   // Função central de navegação ao pressionar voltar no smartphone (Android / navegador)
   const handleNativeBack = useCallback((): boolean => {
+    // Honor the modal's cancellation policy before navigating away from its screen.
+    const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
+    if (dialog) {
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+      return true;
+    }
     const s = navStateRef.current;
 
     // 1. Fechar Modais e Diálogos em ordem de profundidade
-    if (s.orphanConflictBook) {
-      setOrphanConflictBook(null);
-      return true;
-    }
     if (s.duplicateConflict) {
       setDuplicateConflict(null);
       return true;
@@ -167,7 +197,7 @@ export const App: React.FC = () => {
 
     // 2. Fechar Telas Sobrepostas (Detalhes e Cadastro Manual)
     if (s.selectedBookDetail) {
-      setSelectedBookDetail(null);
+      handleBookBack();
       return true;
     }
     if (s.isManualRegisterOpen) {
@@ -228,9 +258,18 @@ export const App: React.FC = () => {
   }, [handleNativeBack]);
 
   const handleOpenBookDetail = useCallback((book: Book) => {
+    relatedBookStack.current = [];
+    detailShelfScroll.current = currentTab === 'ESTANTE' ? window.scrollY : null;
     setSelectedBookDetail(book);
     pushNavState('detail');
-  }, [pushNavState]);
+  }, [pushNavState, currentTab]);
+
+  const handleOpenRelatedBook = useCallback((book: Book) => {
+    if (selectedBookDetail && selectedBookDetail.id !== book.id) {
+      relatedBookStack.current = [...relatedBookStack.current, selectedBookDetail].slice(-32);
+    }
+    setSelectedBookDetail(book); pushNavState('detail');
+  }, [selectedBookDetail, pushNavState]);
 
   const handleOpenManualRegister = useCallback(() => {
     setIsManualRegisterOpen(true);
@@ -280,18 +319,15 @@ export const App: React.FC = () => {
 
   const handleViewModeChange = (mode: ViewMode) => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-    setViewMode(mode);
-    BookStorage.saveViewMode(mode);
+    updateShelfPresentation({viewMode: mode});
   };
 
   const handleGroupByChange = (group: GroupByMode) => {
-    setGroupBy(group);
-    BookStorage.saveGroupBy(group);
+    updateShelfPresentation({groupBy: group});
   };
 
   const handleSortChange = (sort: SortOption) => {
-    setSortBy(sort);
-    BookStorage.saveSortBy(sort);
+    updateShelfPresentation({sortBy: sort});
   };
 
   const handleGoogleBooksApiKeyChange = (key: string) => {
@@ -315,16 +351,38 @@ export const App: React.FC = () => {
     const initializeDatabase = async () => {
       try {
         let loadedBooks = await BookStorage.loadBooksFromDatabase();
-        if (loadedBooks.length === 0) {
+        if (loadedBooks.length === 0 && await BookStorage.shouldImportLegacyCatalog()) {
           const fallbackBooks = BookStorage.loadBooks();
           if (fallbackBooks && fallbackBooks.length > 0) {
             await BookStorage.saveAllBooksToDatabase(fallbackBooks);
             loadedBooks = await BookStorage.loadBooksFromDatabase();
           }
         }
+        if (__ATTACHMENTS_DEV_BUILD__) {
+          const {Capacitor}=await import('@capacitor/core');
+          if(Capacitor.getPlatform()==='android'&&Capacitor.isPluginAvailable('BackupRestoreExecution')) {
+            try {const {recoverHybridOperations}=await import('./services/storage/backupHybrid/android');await recoverHybridOperations();}
+            catch {const {hybridMessages}=await import('./services/storage/backupHybrid/messages');if(active)setToastMessage(hybridMessages(locale).blocked);}
+          }
+          const {recoverPdfReading}=await import('./services/reader/startup');
+          try {await recoverPdfReading(loadedBooks.map(book=>book.id));}
+          catch {const {pdfMessages}=await import('./services/reader/messages');if(active)setToastMessage(pdfMessages(locale).saveError);}
+        }
         if (active) {
           setBooks(loadedBooks);
+          setShelfByTab(Object.fromEntries(shelfPresentationTabs.map(tab => [tab, BookStorage.loadShelfPresentation(tab)])));
           setIsDbReady(true);
+          {
+            // The storage layer selects the platform and recovers only configured media.
+            let lastStorageNotice: string | null = null;
+            void import('./services/storage/digital/startup').then(({ recoverConfiguredDigitalStorage }) =>
+              recoverConfiguredDigitalStorage((message) => {
+                if (!active) return;
+                const previousNotice = lastStorageNotice; lastStorageNotice = message;
+                setToastMessage((current) => current === null || current === previousNotice ? message : current);
+              }, { locale })
+            ).catch(() => { if (active) setToastMessage(t.digitalStorage.review); });
+          }
         }
       } catch (err) {
         console.error('Falha ao inicializar banco de dados SQLite:', err);
@@ -380,7 +438,6 @@ export const App: React.FC = () => {
           setSelectedBookDetail(null);
         }
         setQuickActionBook(null);
-        setOrphanConflictBook(null);
         setToastMessage(`"${book.titulo}" removido da estante.`);
       } catch (err) {
         console.error('Falha ao excluir livro do SQLite:', err);
@@ -390,57 +447,29 @@ export const App: React.FC = () => {
     [selectedBookDetail]
   );
 
-  // Alternar formato rápido na ação rápida (Físico -> E-book -> Audiolivro)
+  // Cada modalidade é um toggle; posse e leitura permanecem inalteradas.
   const handleToggleFormato = useCallback(
-    (book: Book) => {
-      let nextFormat: BookFormat = 'fisico';
-      if (book.formato === 'fisico' || (!book.formato && book.tenho_fisico)) {
-        nextFormat = 'ebook';
-      } else if (book.formato === 'ebook') {
-        nextFormat = 'audiolivro';
-      } else {
-        nextFormat = 'fisico';
-      }
-
-      const updated: Book = {
-        ...book,
-        formato: nextFormat,
-        formatos: [nextFormat],
-        tenho_fisico: nextFormat === 'fisico' ? (book.tenho_fisico ?? true) : false,
-        dataAtualizacao: Date.now(),
-      };
-      handleSaveBook(updated);
-      if (selectedBookDetail && selectedBookDetail.id === book.id) {
-        setSelectedBookDetail(updated);
-      }
-      setQuickActionBook(null);
-      setToastMessage(
-        nextFormat === 'ebook'
-          ? `"${book.titulo}" configurado como E-book Digital!`
-          : nextFormat === 'audiolivro'
-          ? `"${book.titulo}" configurado como Audiolivro!`
-          : `"${book.titulo}" movido para Livros Físicos!`
-      );
+    async (book: Book, format: BookFormat) => {
+      const saved = await handleSaveBook(updateBookFormats(book, format));
+      setQuickActionBook((current) => current?.id === book.id ? saved : current);
     },
-    [handleSaveBook, selectedBookDetail]
+    [handleSaveBook]
   );
 
   // Regra de negócio: Posse independente
   const handleTogglePosse = useCallback(
     (book: Book) => {
-      const nextTenho = !book.tenho_fisico;
-
-      // Se desmarcar posse e não tem status de leitura e não é ebook: alerta de livro órfão
-      if (!nextTenho && book.status_leitura === 'nenhum' && book.formato !== 'ebook') {
-        setOrphanConflictBook(book);
-        return;
-      }
+      const nextTenho = !isBookOwned(book);
 
       const updated: Book = {
         ...book,
         tenho_fisico: nextTenho,
         dataAtualizacao: Date.now(),
       };
+      if (!book.id) {
+        handleOpenEditModal(updated);
+        return;
+      }
       handleSaveBook(updated).then((saved) => {
         if (selectedBookDetail && (selectedBookDetail.id === book.id || selectedBookDetail.id === 0)) {
           setSelectedBookDetail(saved);
@@ -449,23 +478,15 @@ export const App: React.FC = () => {
 
       setQuickActionBook(null);
       setToastMessage(
-        nextTenho
-          ? `"${book.titulo}" adicionado a Livros Físicos (tenho em casa)!`
-          : `"${book.titulo}" removido de Livros Físicos!`
+        nextTenho ? t.ownership.added : t.ownership.removed
       );
     },
-    [handleSaveBook, selectedBookDetail]
+    [handleSaveBook, selectedBookDetail, handleOpenEditModal, t]
   );
 
   // Regra de negócio: Status de leitura independente
   const handleSetStatusLeitura = useCallback(
     async (book: Book, targetStatus: ReadingStatus) => {
-      // Se remover status de leitura e não tiver posse física: alerta de livro órfão
-      if (targetStatus === 'nenhum' && !book.tenho_fisico && book.formato !== 'ebook') {
-        setOrphanConflictBook(book);
-        return;
-      }
-
       const isNowLido = targetStatus === 'lido';
       const updated: Book = {
         ...book,
@@ -474,6 +495,11 @@ export const App: React.FC = () => {
         mesLeitura: isNowLido ? (book.mesLeitura || new Date().getMonth() + 1) : book.mesLeitura,
         dataAtualizacao: Date.now(),
       };
+
+      if (!book.id) {
+        handleOpenEditModal(updated);
+        return;
+      }
 
       try {
         const saved = await handleSaveBook(updated);
@@ -662,7 +688,8 @@ export const App: React.FC = () => {
     (
       searchedBook: SearchResultBook,
       targetAction: ShelfTab | 'audiolivro' | 'fisico' | BookFormat[] = 'meus_livros',
-      targetStatus?: ReadingStatus
+      targetStatus?: ReadingStatus,
+      targetOwned?: boolean
     ) => {
       const existing = BookStorage.findPotentialDuplicate(
         searchedBook.isbn13,
@@ -678,7 +705,7 @@ export const App: React.FC = () => {
 
         if (Array.isArray(targetAction)) {
           nextFormats = targetAction.length > 0 ? targetAction : ['fisico'];
-        } else if (targetAction === 'fisico' || targetAction === 'meus_livros') {
+        } else if (targetAction === 'fisico') {
           nextFormats = toggleBookFormat(nextFormats, 'fisico');
         } else if (targetAction === 'ebook') {
           nextFormats = toggleBookFormat(nextFormats, 'ebook');
@@ -694,15 +721,17 @@ export const App: React.FC = () => {
           ? 'quero_ler'
           : existing.status_leitura;
 
-        const nextPrimary = nextFormats[0] || 'fisico';
+        const nextPrimary = existing.formato && nextFormats.includes(existing.formato)
+          ? existing.formato : nextFormats[0] || 'fisico';
+        const newlyRead = effectiveStatus === 'lido' && existing.status_leitura !== 'lido';
         const updated: Book = {
           ...existing,
           formato: nextPrimary,
           formatos: nextFormats,
-          tenho_fisico: nextFormats.includes('fisico'),
+          tenho_fisico: targetOwned ?? (targetAction === 'meus_livros' ? true : isBookOwned(existing)),
           status_leitura: effectiveStatus,
-          anoLeitura: effectiveStatus === 'lido' ? (existing.anoLeitura || new Date().getFullYear()) : existing.anoLeitura,
-          mesLeitura: effectiveStatus === 'lido' ? (existing.mesLeitura || new Date().getMonth() + 1) : existing.mesLeitura,
+          anoLeitura: newlyRead ? (existing.anoLeitura || new Date().getFullYear()) : existing.anoLeitura,
+          mesLeitura: newlyRead ? (existing.mesLeitura || new Date().getMonth() + 1) : existing.mesLeitura,
           dataAtualizacao: Date.now(),
         };
 
@@ -761,7 +790,7 @@ export const App: React.FC = () => {
         capaUrl: searchedBook.capaUrl,
         formato: initialFormats[0] || 'fisico',
         formatos: initialFormats,
-        tenho_fisico: initialFormats.includes('fisico'),
+        tenho_fisico: targetOwned ?? (targetAction === 'meus_livros'),
         status_leitura: finalStatus,
         anoLeitura: finalStatus === 'lido' ? new Date().getFullYear() : null,
         mesLeitura: finalStatus === 'lido' ? new Date().getMonth() + 1 : null,
@@ -770,125 +799,15 @@ export const App: React.FC = () => {
         dataAtualizacao: now,
       };
 
-      if (finalStatus === 'lido') {
-        handleSaveBook(baseBook)
-          .then((saved) => {
-            setToastMessage(`"${saved.titulo}" salvo e marcado como Lido!`);
-            handleOpenEditModal(saved);
-          })
-          .catch((err) => {
-            console.error('Erro ao adicionar livro da busca como lido no SQLite:', err);
-          });
-      } else {
-        handleSaveBook(baseBook).then(() => {
-          setToastMessage(`"${searchedBook.titulo}" adicionado à estante (${formatFormatNames(initialFormats)})!`);
-        }).catch((err) => {
-          console.error('Erro ao adicionar livro da busca no SQLite:', err);
-        });
-      }
+      // Confirmação editável: a intenção da ação define só o estado inicial da posse.
+      handleOpenEditModal(baseBook);
     },
     [books, handleOpenEditModal, handleSaveBook]
   );
 
-  // Filter & Sort books por consulta de aba e filtros avançados
-  const filteredBooks = useMemo(() => {
-    // 1. Consulta da aba ativa (Todos / Lidos / Quero Ler)
-    let list = books.filter((b) => isBookInTab(b, statusTab));
-
-    // 1.1 Filtro por Formato da Obra (Livros Físicos vs E-books vs Audiolivros)
-    if (selectedFormat === 'fisico') {
-      list = list.filter((b) => hasBookFormat(b, 'fisico') || b.formato === 'fisico' || b.tenho_fisico);
-    } else if (selectedFormat === 'ebook') {
-      list = list.filter((b) => hasBookFormat(b, 'ebook') || b.formato === 'ebook');
-    } else if (selectedFormat === 'audiolivro') {
-      list = list.filter((b) => hasBookFormat(b, 'audiolivro') || b.formato === 'audiolivro');
-    }
-
-    // 2. Filtro de texto
-    if (textQuery.trim()) {
-      const q = textQuery.toLowerCase().trim();
-      list = list.filter((b) => {
-        return (
-          b.titulo.toLowerCase().includes(q) ||
-          b.autores.some((a) => a.toLowerCase().includes(q)) ||
-          (b.observacoes && b.observacoes.toLowerCase().includes(q)) ||
-          (b.descricao && b.descricao.toLowerCase().includes(q))
-        );
-      });
-    }
-
-    // 3. Filtro por Ano de leitura:
-    // Regra: nas abas Quero ler e Meus Livros, livros sem ano de leitura ficam de fora quando o filtro de ano está ativo.
-    if (selectedYear != null) {
-      list = list.filter((b) => b.anoLeitura === selectedYear);
-    }
-
-    // 4. Filtro por gênero
-    if (selectedGenre) {
-      list = list.filter((b) =>
-        b.generos.some((g) => g.toLowerCase() === selectedGenre.toLowerCase())
-      );
-    }
-
-    // 5. Filtro por nota mínima
-    if (selectedRatingMin != null) {
-      list = list.filter((b) => b.nota != null && b.nota >= selectedRatingMin);
-    }
-
-    // 6. Ordenação
-    return [...list].sort((a, b) => {
-      switch (sortBy) {
-        case 'DATA_LEITURA': {
-          const monthA =
-            a.mesLeitura != null && a.mesLeitura >= 1 && a.mesLeitura <= 12
-              ? a.mesLeitura
-              : null;
-          const monthB =
-            b.mesLeitura != null && b.mesLeitura >= 1 && b.mesLeitura <= 12
-              ? b.mesLeitura
-              : null;
-          const yearA = a.anoLeitura != null ? a.anoLeitura : null;
-          const yearB = b.anoLeitura != null ? b.anoLeitura : null;
-
-          const hasValidA = monthA != null && yearA != null;
-          const hasValidB = monthB != null && yearB != null;
-
-          if (hasValidA && !hasValidB) return -1;
-          if (!hasValidA && hasValidB) return 1;
-          if (!hasValidA && !hasValidB) return 0;
-
-          // Critério principal: Mês em ordem crescente (Janeiro=1 a Dezembro=12)
-          if (monthA !== monthB) {
-            return monthA! - monthB!;
-          }
-
-          // Critério secundário: Ano em ordem crescente (mais antigo ao mais recente)
-          if (yearA !== yearB) {
-            return yearA! - yearB!;
-          }
-
-          // Ordem estável para mesmo mês e ano
-          return 0;
-        }
-        case 'TITULO':
-          return a.titulo.localeCompare(b.titulo);
-        case 'AUTOR': {
-          const authA = a.autores[0] || '';
-          const authB = b.autores[0] || '';
-          return authA.localeCompare(authB);
-        }
-        case 'NOTA': {
-          const ratingA = a.nota ?? -1;
-          const ratingB = b.nota ?? -1;
-          return ratingB - ratingA;
-        }
-        case 'DATA_CADASTRO':
-          return b.dataCadastro - a.dataCadastro;
-        default:
-          return 0;
-      }
-    });
-  }, [books, statusTab, selectedFormat, textQuery, selectedYear, selectedGenre, selectedRatingMin, sortBy]);
+  // Filter and sort the whole tab before grouping or rendering the responsive grid.
+  const filteredBooks = useMemo(() => selectShelfBooks(books, statusTab, presentation),
+    [books, statusTab, groupBy, viewMode, sortBy, textQuery, selectedYear, selectedGenre, selectedRatingMin, selectedFormat]);
 
   // Estatísticas calculadas
   const stats = useMemo(() => BookStorage.calculateStats(books), [books]);
@@ -901,6 +820,7 @@ export const App: React.FC = () => {
 
   const handleBottomTabChange = useCallback((tab: MainTab) => {
     if (tab === currentTab) return;
+    if (tab === 'ESTATISTICAS') setJourneyInitialArea('diary');
     if (tab === 'ESTANTE') {
       tabStackRef.current = ['ESTANTE'];
       setCurrentTab('ESTANTE');
@@ -913,15 +833,9 @@ export const App: React.FC = () => {
     pushNavState(`tab-${tab}`, { tab });
   }, [currentTab, pushNavState]);
 
-  // Abertura da estante por atalhos rápidos com filtro limpo e previsível
+  // Reopening a tab from Home keeps that tab's own filters.
   const handleOpenShelfWithStatus = useCallback(
     (targetStatus: ShelfTab) => {
-      // Limpa filtro textual residual para garantir que a coleção seja exibida
-      setTextQuery('');
-      setSelectedYear(null);
-      setSelectedGenre(null);
-      setSelectedRatingMin(null);
-      setSelectedFormat(null);
       setStatusTab(targetStatus);
       handleBottomTabChange('ESTANTE');
     },
@@ -979,21 +893,11 @@ export const App: React.FC = () => {
     [handleBottomTabChange, performSearch]
   );
 
-  // Limpar filtros (restaura padrões: Autor, Data de Leitura, Todos os formatos, Todas as avaliações)
-  const clearFilters = () => {
-    setTextQuery('');
-    setSelectedYear(null);
-    setSelectedGenre(null);
-    setSelectedRatingMin(null);
-    setSelectedFormat(null);
-    setGroupBy('AUTOR');
-    BookStorage.saveGroupBy('AUTOR');
-    setSortBy('DATA_LEITURA');
-    BookStorage.saveSortBy('DATA_LEITURA');
-  };
+  // Reset only the current tab, keeping its selected cover/list view.
+  const clearFilters = () => updateShelfPresentation({...defaultShelfPresentation(statusTab), viewMode});
 
   return (
-    <WoodBackground palette={palette} className="relative">
+    <ContextualEntryProvider key={activeCatalogId()} palette={palette} books={books}><WoodBackground palette={palette} className="relative">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-sm sm:max-w-md w-[90%] pointer-events-none animate-in fade-in slide-in-from-top-4 duration-300">
@@ -1013,69 +917,6 @@ export const App: React.FC = () => {
         </div>
       )}
 
-
-      {/* Diálogo para Livro Órfão (tenho_fisico = false e status_leitura = 'nenhum') */}
-      {orphanConflictBook && (
-        <div
-          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
-          onClick={() => setOrphanConflictBook(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl p-6 shadow-2xl border"
-            style={{
-              backgroundColor: palette.paperSurface,
-              borderColor: palette.woodBorder,
-              color: palette.textOnPaper,
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2 mb-3 text-amber-700">
-              <AlertTriangle size={24} />
-              <h3 className="font-serif font-bold text-xl leading-tight">
-                Livro sem lista ativa
-              </h3>
-            </div>
-
-            <p className="text-sm leading-relaxed mb-6" style={{ color: palette.textOnPaper }}>
-              Este livro não está mais em nenhuma lista (não é posse física em casa e não possui status de leitura). Deseja excluí-lo do aplicativo?
-            </p>
-
-            <div className="flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  handleDeleteBook(orphanConflictBook);
-                }}
-                className="w-full py-2.5 px-4 rounded-lg font-serif font-bold text-sm bg-red-700 text-white cursor-pointer hover:bg-red-800 active:scale-98 transition-colors"
-              >
-                Excluir livro definitivamente
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const updated: Book = {
-                    ...orphanConflictBook,
-                    tenho_fisico: false,
-                    status_leitura: 'nenhum',
-                    dataAtualizacao: Date.now(),
-                  };
-                  handleSaveBook(updated);
-                  setOrphanConflictBook(null);
-                  setToastMessage(`"${orphanConflictBook.titulo}" mantido oculto no arquivo.`);
-                }}
-                className="w-full py-2.5 px-4 rounded-lg font-serif font-semibold text-sm border cursor-pointer hover:bg-black/5 active:scale-98"
-                style={{
-                  borderColor: palette.woodBorder,
-                  color: palette.textOnPaper,
-                }}
-              >
-                Manter oculto no arquivo
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal de Conflito de Livro Duplicado */}
       <DuplicateConflictModal
@@ -1108,11 +949,7 @@ export const App: React.FC = () => {
             dataCadastro: Date.now(),
             dataAtualizacao: Date.now(),
           };
-          handleSaveBook(newBookEntity).then(() => {
-            setToastMessage(`"${searchedBook.titulo}" adicionado a Meus Livros!`);
-          }).catch((err) => {
-            console.error('Erro ao adicionar livro pós-conflito no SQLite:', err);
-          });
+          handleOpenEditModal(newBookEntity);
         }}
       />
 
@@ -1181,19 +1018,26 @@ export const App: React.FC = () => {
         <BookDetailScreen
           palette={palette}
           book={selectedBookDetail}
-          onBack={() => closeOverlayOrBack(() => setSelectedBookDetail(null))}
+          onSelectRelatedBook={handleOpenRelatedBook}
+          onBack={() => closeOverlayOrBack(handleBookBack)}
           onEdit={() => handleOpenEditModal(selectedBookDetail)}
           onDelete={() => handleDeleteBook(selectedBookDetail)}
           onTogglePosse={() => handleTogglePosse(selectedBookDetail)}
           onSetStatusLeitura={(status) => handleSetStatusLeitura(selectedBookDetail, status)}
-          onUpdateBook={handleSaveBook}
+          onUpdateBook={(updated) => {
+            if (!updated.id) {
+              handleOpenEditModal(updated);
+              return;
+            }
+            return handleSaveBook(updated);
+          }}
           onOpenLoanModal={(b) => handleOpenLoanModal(b)}
           onReturnBook={handleReturnLoan}
         />
       ) : isManualRegisterOpen ? (
         <ManualBookScreen
           palette={palette}
-          initialTab={statusTab}
+          initialTab={currentTab === 'ESTANTE' ? statusTab : undefined}
           onBack={() => closeOverlayOrBack(() => setIsManualRegisterOpen(false))}
           onSave={(newBook) => {
             handleSaveBook(newBook);
@@ -1209,6 +1053,7 @@ export const App: React.FC = () => {
               palette={palette}
               books={books}
               onNavigateToTab={handleBottomTabChange}
+              onOpenQuotes={() => { handleBottomTabChange('ESTATISTICAS'); setJourneyInitialArea('quotes'); }}
               onOpenShelfWithStatus={handleOpenShelfWithStatus}
               onSelectLocalBook={(book) => handleOpenBookDetail(book)}
               onSelectExternalBook={handleSelectExternalBook}
@@ -1248,8 +1093,11 @@ export const App: React.FC = () => {
               onOpenFiltersModal={() => handleOpenFilterModal(true)}
               onAddBookClick={() => handleBottomTabChange('BUSCAR')}
               onOpenLoans={() => handleBottomTabChange('EMPRESTADOS')}
+              onOpenReading={() => handleBottomTabChange('LENDO')}
             />
           )}
+
+          {currentTab === 'LENDO' && <ReadingFeatureGate mode="screen" palette={palette} books={books} onSelectBook={handleOpenBookDetail} />}
 
           {currentTab === 'EMPRESTADOS' && (
             <LoansScreen
@@ -1259,6 +1107,7 @@ export const App: React.FC = () => {
               onOpenLoanModal={(book) => handleOpenLoanModal(book)}
               onReturnBook={handleReturnLoan}
               onGoToShelf={() => handleBottomTabChange('ESTANTE')}
+              onOpenReading={() => handleBottomTabChange('LENDO')}
               onSelectShelfTab={(tab) => {
                 setStatusTab(tab);
                 handleBottomTabChange('ESTANTE');
@@ -1301,7 +1150,7 @@ export const App: React.FC = () => {
           )}
 
           {currentTab === 'ESTATISTICAS' && (
-            <StatsScreen palette={palette} stats={stats} />
+            <JourneyScreen initialArea={journeyInitialArea} palette={palette} stats={stats} books={books} catalogId={activeCatalogId()} onOpenBook={handleOpenBookDetail} />
           )}
 
           {currentTab === 'CONFIG' && (
@@ -1348,7 +1197,7 @@ export const App: React.FC = () => {
             palette={palette}
             currentTab={currentTab}
             onTabChange={handleBottomTabChange}
-            totalCount={books.filter((b) => Boolean(b.tenho_fisico) || b.formato === 'ebook').length}
+            totalCount={books.filter(isBookOwned).length}
             borrowedCount={activeBorrowedCount}
           />
         </>
@@ -1356,6 +1205,6 @@ export const App: React.FC = () => {
 
       {/* Indicador de Conexão Offline */}
       <OfflineIndicator />
-    </WoodBackground>
+    </WoodBackground></ContextualEntryProvider>
   );
 };

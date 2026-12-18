@@ -1,3 +1,5 @@
+import type { JourneyTranslations } from './journey';
+
 export type LocaleId = 'pt-BR' | 'en-US' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT';
 
 export interface LocaleInfo {
@@ -54,6 +56,81 @@ export const AVAILABLE_LOCALES: LocaleInfo[] = [
 ];
 
 export interface Translations {
+  journey: JourneyTranslations;
+  attachments: {
+    manage: string;
+    replace: string;
+    detach: string;
+    verify: string;
+    retry: string;
+    confirmReplace: string;
+    confirmDetach: string;
+    previousFile: string;
+    newFile: string;
+    identical: string;
+    different: string;
+    positionPreserved: string;
+    positionInvalidated: string;
+    noPosition: string;
+    positionRemoved: string;
+    historyPreserved: string;
+    retentionNotice: string;
+    preparedNotice: string;
+    detachNotice: string;
+    cancelAction: string;
+    detached: string;
+    checked: string;
+    accessible: string;
+    recovered: string;
+    reviewing: string;
+    recovering: string;
+    recover: string;
+    missing: string;
+    accessHelp: string;
+    positionChanged: string;
+    title: string;
+    ebook: string;
+    audiobook: string;
+    noEbook: string;
+    noAudiobook: string;
+    addEbook: string;
+    addAudiobook: string;
+    prepare: string;
+    prepareHint: string;
+    backupNotice: string;
+    available: string;
+    unavailable: string;
+    permission: string;
+    pending: string;
+    unknown: string;
+    integrityRecorded: string;
+    integrityVerified: string;
+    integrityUnknown: string;
+    selecting: string;
+    configuring: string;
+    validating: string;
+    preparing: string;
+    copying: string;
+    verifying: string;
+    committing: string;
+    confirming: string;
+    completed: string;
+    cancelled: string;
+    cancel: string;
+    cancelling: string;
+    refresh: string;
+    saveFirst: string;
+    invalid: string;
+    unsupported: string;
+    providerUnavailable: string;
+    persistenceFailed: string;
+    conflict: string;
+    failed: string;
+    quota: string;
+    integrityFailure: string;
+    stored: string;
+  };
+  digitalStorage: { fileUnavailable: string; unavailable: string; quota: string; integrity: string; review: string; persistenceDenied: string; recovering: string; failed: string };
   common: {
     appName: string;
     bookshelfTitle: string;
@@ -104,6 +181,9 @@ export interface Translations {
     refresh: string;
   };
   home: {
+    groupNone: string;
+    groupReadingYear: string;
+    loanTab: string;
     title: string;
     searchPlaceholder: string;
     filterFormatAll: string;
@@ -129,6 +209,20 @@ export interface Translations {
   format: {
     physical: string;
     ebook: string;
+    audiobook: string;
+    selectionHint: string;
+  };
+  ownership: {
+    label: string;
+    description: string;
+    owned: string;
+    notOwned: string;
+    add: string;
+    remove: string;
+    added: string;
+    removed: string;
+    records: string;
+    registered: string;
   };
   loans: {
     title: string;

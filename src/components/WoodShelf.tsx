@@ -6,9 +6,10 @@ interface WoodShelfProps {
   label?: string | null;
   sublabel?: string | null;
   className?: string;
+  compact?: boolean;
 }
 
-export const WoodShelf: React.FC<WoodShelfProps> = ({ palette, label, sublabel, className = '' }) => {
+export const WoodShelf: React.FC<WoodShelfProps> = ({ palette, label, sublabel, className = '', compact = false }) => {
   return (
     <div className={`w-full flex flex-col ${className}`}>
       {/* Rótulo da Prateleira com tipografia ligeiramente maior como solicitado */}
@@ -35,7 +36,7 @@ export const WoodShelf: React.FC<WoodShelfProps> = ({ palette, label, sublabel, 
       <div className="w-full flex flex-col relative">
         {/* Superfície superior da tábua onde os livros repousam */}
         <div
-          className="w-full h-2.5 shadow-sm"
+          className={`w-full shadow-sm ${compact?'h-1.5':'h-2.5'}`}
           style={{
             background: `linear-gradient(to bottom, ${palette.woodShelfHighlight}ee 0%, ${palette.woodShelf} 100%)`,
             borderTop: `1px solid rgba(255, 255, 255, 0.25)`,
@@ -44,7 +45,7 @@ export const WoodShelf: React.FC<WoodShelfProps> = ({ palette, label, sublabel, 
 
         {/* Borda frontal da tábua de madeira maciça com chanfro e filete dourado */}
         <div
-          className="w-full h-4 sm:h-5 relative shadow-md flex items-center"
+          className={`w-full relative shadow-md flex items-center ${compact?'h-2.5':'h-4 sm:h-5'}`}
           style={{
             background: `linear-gradient(to bottom, ${palette.woodShelf} 0%, ${palette.woodDark} 100%)`,
             borderBottom: `1px solid rgba(0, 0, 0, 0.35)`,
@@ -61,7 +62,7 @@ export const WoodShelf: React.FC<WoodShelfProps> = ({ palette, label, sublabel, 
 
         {/* Sombra projetada realista e profunda sob a prateleira (idêntica à imagem) */}
         <div
-          className="w-full h-5 sm:h-6 pointer-events-none"
+          className={`w-full pointer-events-none ${compact?'h-3':'h-5 sm:h-6'}`}
           style={{
             background: `linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.2) 40%, rgba(0, 0, 0, 0.05) 75%, transparent 100%)`,
           }}

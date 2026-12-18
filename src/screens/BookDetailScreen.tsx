@@ -1,9 +1,14 @@
+import {BookEntriesSection} from '../components/journey/BookEntriesSection';
+import {ReadingFeatureGate} from '../components/ReadingFeatureGate';
+import {LibraryReadingHistoryGate} from '../components/LibraryReadingHistoryGate';
 import React, { useState, useEffect } from 'react';
-import { Book, ReadingStatus, BookFormat, getBookFormats, toggleBookFormat, formatFormatNames } from '../types/book';
+import { Book, ReadingStatus, BookFormat, getBookFormats, updateBookFormats, isBookOwned, formatFormatNames } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
 import { WoodTopAppBar } from '../components/WoodTopAppBar';
 import { WoodShelf } from '../components/WoodShelf';
 import { BookCoverView } from '../components/BookCoverView';
+import { BookOwnershipToggle } from '../components/BookOwnershipToggle';
+import { DigitalAttachmentsGate } from '../components/DigitalAttachmentsGate';
 import { PaperCard } from '../components/PaperCard';
 import { StarRatingBar } from '../components/StarRatingBar';
 import { BookSummaryAiModal } from '../components/BookSummaryAiModal';
@@ -48,6 +53,7 @@ interface BookDetailScreenProps {
   onUpdateBook?: (book: Book) => void;
   onOpenLoanModal?: (book: Book) => void;
   onReturnBook?: (book: Book) => void;
+  onSelectRelatedBook?: (book: Book) => void;
 }
 
 export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
@@ -61,8 +67,10 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
   onUpdateBook,
   onOpenLoanModal,
   onReturnBook,
+  onSelectRelatedBook,
 }) => {
   const [isDescExpanded, setIsDescExpanded] = useState(false);
+  const [readingRevision,setReadingRevision]=useState(0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isAiSummaryOpen, setIsAiSummaryOpen] = useState(false);
   const [isShoppingOpen, setIsShoppingOpen] = useState(false);
@@ -127,26 +135,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
 
   const handleToggleFormat = (newFormat: BookFormat) => {
     if (!onUpdateBook) return;
-    const activeFormats = getBookFormats(book);
-    const nextFormats = toggleBookFormat(activeFormats, newFormat);
-    if (
-      nextFormats.length === activeFormats.length &&
-      nextFormats.every((f) => activeFormats.includes(f))
-    ) {
-      return; // Mantém pelo menos um formato ativo (não pode desmarcar o único)
-    }
-
-    const nextPrimary = nextFormats.includes(newFormat)
-      ? newFormat
-      : nextFormats[0] || 'fisico';
-
-    onUpdateBook({
-      ...book,
-      formato: nextPrimary,
-      formatos: nextFormats,
-      tenho_fisico: nextFormats.includes('fisico'),
-      dataAtualizacao: Date.now(),
-    });
+    onUpdateBook(updateBookFormats(book, newFormat));
   };
 
   const originLabel =
@@ -175,7 +164,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2 mb-3 text-red-700">
+            <div className="flex items-center gap-2 mb-3" style={{color:palette.errorRustic}}>
               <AlertTriangle size={24} />
               <h3 className="font-serif font-bold text-xl leading-tight">
                 Excluir livro da estante?
@@ -356,77 +345,6 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
           />
         </div>
 
-        {/* 2 Novos Cards Inteligentes: Resumo IA & Onde Comprar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Ação 1: Resumo com Inteligência Artificial */}
-          <button
-            type="button"
-            onClick={() => setIsAiSummaryOpen(true)}
-            className="p-4 rounded-2xl border text-left flex items-start gap-3.5 shadow-lg cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
-            style={{
-              backgroundColor: palette.paperSurface,
-              borderColor: palette.goldPrimary,
-            }}
-          >
-            <div
-              className="p-2.5 rounded-xl shrink-0"
-              style={{
-                backgroundColor: `${palette.goldPrimary}25`,
-                color: palette.goldPrimary,
-              }}
-            >
-              <Sparkles size={22} />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
-                  Resumo da Obra (IA)
-                </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700">
-                  Online
-                </span>
-              </div>
-              <p className="text-xs leading-relaxed mt-1" style={{ color: palette.textSecondaryOnPaper }}>
-                Relembre o enredo, personagens e pontos centrais sem spoilers.
-              </p>
-            </div>
-          </button>
-
-          {/* Ação 2: Pesquisar Onde Comprar na Internet */}
-          <button
-            type="button"
-            onClick={() => setIsShoppingOpen(true)}
-            className="p-4 rounded-2xl border text-left flex items-start gap-3.5 shadow-lg cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
-            style={{
-              backgroundColor: palette.paperSurface,
-              borderColor: palette.woodBorder,
-            }}
-          >
-            <div
-              className="p-2.5 rounded-xl shrink-0"
-              style={{
-                backgroundColor: `${palette.woodBorder}20`,
-                color: palette.woodBorder,
-              }}
-            >
-              <ShoppingBag size={22} />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
-                  Onde Comprar
-                </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-700">
-                  Lojas
-                </span>
-              </div>
-              <p className="text-xs leading-relaxed mt-1" style={{ color: palette.textSecondaryOnPaper }}>
-                Buscar preços na Amazon, Estante Virtual, Google Shopping e mais.
-              </p>
-            </div>
-          </button>
-        </div>
-
         {/* Informações Bibliográficas em Cartão de Papel Envelhecido */}
         <PaperCard palette={palette} elevated className="flex flex-col gap-4">
           {/* Banner de Obra Pesquisada (Ainda não salva na estante) */}
@@ -439,7 +357,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
               }}
             >
               <div>
-                <span className="font-serif font-bold text-xs block text-amber-950">
+                <span className="font-serif font-bold text-xs block" style={{color:palette.textOnPaper}}>
                   🔍 Obra Encontrada na Pesquisa
                 </span>
                 <span className="text-[11px] opacity-85" style={{ color: palette.textOnPaper }}>
@@ -533,54 +451,11 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
             </p>
           </div>
 
-          {/* Painel Independente 1: Posse Física (Switch com estado reativo) */}
-          <div
-            className="p-3.5 rounded-xl border flex items-center justify-between transition-colors"
-            style={{
-              backgroundColor: book.tenho_fisico ? `${palette.goldPrimary}18` : palette.paperSurfaceElevated,
-              borderColor: book.tenho_fisico ? palette.goldPrimary : palette.paperBorder,
-            }}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className="p-2 rounded-lg"
-                style={{
-                  backgroundColor: book.tenho_fisico ? palette.goldPrimary : `${palette.woodBorder}20`,
-                  color: book.tenho_fisico ? palette.textOnGold : palette.woodBorder,
-                }}
-              >
-                <Library size={19} />
-              </div>
-              <div>
-                <span className="font-serif font-bold text-base block" style={{ color: palette.textOnPaper }}>
-                  Tenho este exemplar em casa
-                </span>
-                <span className="text-xs sm:text-sm font-sans" style={{ color: palette.textSecondaryOnPaper }}>
-                  {book.tenho_fisico
-                    ? 'Exemplar físico no acervo pessoal (Aba Livros Físicos)'
-                    : 'Não possuo o exemplar físico no momento'}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={book.tenho_fisico}
-              onClick={onTogglePosse}
-              className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
-              style={{
-                backgroundColor: book.tenho_fisico ? palette.goldPrimary : '#9ca3af',
-              }}
-              title={book.tenho_fisico ? 'Remover de Livros Físicos' : 'Adicionar a Livros Físicos'}
-            >
-              <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                  book.tenho_fisico ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          <BookOwnershipToggle
+            palette={palette}
+            owned={isBookOwned(book)}
+            onChange={onTogglePosse}
+          />
 
           {/* Painel Independente 2: Status de Leitura & Avaliação */}
           <div
@@ -598,7 +473,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                   style={{
                     borderColor: '#10b981',
                     backgroundColor: '#10b98120',
-                    color: '#065f46',
+                    color: palette.successTextOnPaper,
                   }}
                 >
                   <Check size={12} />
@@ -610,7 +485,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                   style={{
                     borderColor: '#3b82f6',
                     backgroundColor: '#3b82f620',
-                    color: '#1e40af',
+                    color: palette.infoTextOnPaper,
                   }}
                 >
                   <Bookmark size={12} />
@@ -753,6 +628,84 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
           )}
         </PaperCard>
 
+        <ReadingFeatureGate key={`actions:${book.id}:${book.uuid}`} mode="actions" book={book} palette={palette} revision={readingRevision} onChanged={()=>setReadingRevision(n=>n+1)} />
+
+        {/* 2 Novos Cards Inteligentes: Resumo IA & Onde Comprar */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Ação 1: Resumo com Inteligência Artificial */}
+          <button
+            type="button"
+            onClick={() => setIsAiSummaryOpen(true)}
+            className="p-4 rounded-2xl border text-left flex items-start gap-3.5 shadow-lg cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
+            style={{
+              backgroundColor: palette.paperSurface,
+              borderColor: palette.goldPrimary,
+            }}
+          >
+            <div
+              className="p-2.5 rounded-xl shrink-0"
+              style={{
+                backgroundColor: `${palette.goldPrimary}25`,
+                color: palette.goldPrimary,
+              }}
+            >
+              <Sparkles size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
+                  Resumo da Obra (IA)
+                </span>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20" style={{color:palette.warningTextOnPaper}}>
+                  Online
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed mt-1" style={{ color: palette.textSecondaryOnPaper }}>
+                Relembre o enredo, personagens e pontos centrais sem spoilers.
+              </p>
+            </div>
+          </button>
+
+          {/* Ação 2: Pesquisar Onde Comprar na Internet */}
+          <button
+            type="button"
+            onClick={() => setIsShoppingOpen(true)}
+            className="p-4 rounded-2xl border text-left flex items-start gap-3.5 shadow-lg cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
+            style={{
+              backgroundColor: palette.paperSurface,
+              borderColor: palette.woodBorder,
+            }}
+          >
+            <div
+              className="p-2.5 rounded-xl shrink-0"
+              style={{
+                backgroundColor: `${palette.woodBorder}20`,
+                color: palette.woodBorder,
+              }}
+            >
+              <ShoppingBag size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-serif font-bold text-base" style={{ color: palette.textOnPaper }}>
+                  Onde Comprar
+                </span>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20" style={{color:palette.infoTextOnPaper}}>
+                  Lojas
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed mt-1" style={{ color: palette.textSecondaryOnPaper }}>
+                Buscar preços na Amazon, Estante Virtual, Google Shopping e mais.
+              </p>
+            </div>
+          </button>
+        </div>
+
+        <ReadingFeatureGate mode="detail" book={book} palette={palette} revision={readingRevision} onChanged={()=>setReadingRevision(n=>n+1)} />
+        <BookEntriesSection key={`entries:${book.id}:${book.uuid}`} book={book} palette={palette} onOpenBook={onSelectRelatedBook} />
+        <LibraryReadingHistoryGate key={`history:${book.id}:${readingRevision}`} bookId={book.id} palette={palette} />
+        <DigitalAttachmentsGate key={`${book.id}:${book.uuid}`} book={book} palette={palette} onChanged={()=>setReadingRevision(n=>n+1)} />
+
         {/* Card de Empréstimo Ativo */}
         {book.emprestimo && !book.emprestimo.devolvido && (
           <PaperCard palette={palette} elevated className="flex flex-col gap-3">
@@ -773,7 +726,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-xs font-sans font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-900 border border-amber-400/50">
+              <span className="px-2 py-0.5 rounded-full text-xs font-sans font-semibold uppercase tracking-wider bg-amber-500/20 border border-amber-400/50" style={{color:palette.warningTextOnPaper}}>
                 Ativo
               </span>
             </div>
@@ -783,7 +736,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
               style={{ backgroundColor: palette.paperSurfaceElevated, borderColor: palette.paperBorder }}
             >
               <div className="flex items-center gap-1.5 font-semibold" style={{ color: palette.textOnPaper }}>
-                <User size={14} className="opacity-70 text-amber-900 shrink-0" />
+                <User size={14} className="opacity-70 shrink-0" style={{color:palette.warningTextOnPaper}} />
                 <span>Emprestado para: <strong className="underline decoration-amber-500/50">{book.emprestimo.nomePessoa}</strong></span>
               </div>
 
@@ -792,7 +745,7 @@ export const BookDetailScreen: React.FC<BookDetailScreenProps> = ({
                   <Mail size={13} className="opacity-70 shrink-0" />
                   <a
                     href={`mailto:${book.emprestimo.emailPessoa}?subject=Livro Emprestado: ${encodeURIComponent(book.titulo)}`}
-                    className="hover:underline text-blue-700"
+                    className="hover:underline" style={{color:palette.infoTextOnPaper}}
                   >
                     {book.emprestimo.emailPessoa}
                   </a>

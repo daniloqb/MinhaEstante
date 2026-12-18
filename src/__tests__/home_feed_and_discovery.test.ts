@@ -58,7 +58,7 @@ describe('Home Feed & Descoberta Literária (Kindle-inspired Home)', () => {
       expect(section.type).toBe('personal-shelf');
     });
 
-    it('exclui livros que não são de posse física e não são e-books', () => {
+    it('exclui livros sem posse declarada, incluindo e-books', () => {
       const mockBooks: Book[] = [
         {
           id: 1,
@@ -100,9 +100,8 @@ describe('Home Feed & Descoberta Literária (Kindle-inspired Home)', () => {
 
       const section = LocalShelfFeed.getPersonalShelfSection(mockBooks);
       expect(section.state).toBe('ready');
-      expect(section.books).toHaveLength(2);
-      expect(section.books[0].titulo).toBe('Meu E-book'); // Mais recente primeiro
-      expect(section.books[1].titulo).toBe('Meu Livro Físico');
+      expect(section.books).toHaveLength(1);
+      expect(section.books[0].titulo).toBe('Meu Livro Físico');
     });
 
     it('ordena estritamente por dataCadastro decrescente e limita a 10 livros', () => {
@@ -347,7 +346,7 @@ describe('Home Feed & Descoberta Literária (Kindle-inspired Home)', () => {
       const profile = PersonalRecommendations.buildUserProfile(mockBooks);
       expect(profile.topGenres[0]).toBe('ficção científica');
       expect(profile.topAuthors[0]).toBe('Isaac Asimov');
-      expect(profile.genreWeights['ficção científica']).toBeGreaterThan(profile.genreWeights['filosofia']);
+      expect(profile.genreWeights['science_fiction']).toBeGreaterThan(profile.genreWeights['philosophy']);
     });
 
     it('exclui rigorosamente livros que o usuário já possui na estante', async () => {

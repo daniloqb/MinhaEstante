@@ -1,0 +1,567 @@
+{
+  "synthetic": true,
+  "phase": "4.4A",
+  "createdOn": "2026-11-03",
+  "producer": "BackupV2ExportCoordinator / WebExportDestination / Worker",
+  "delivery": "test-opfs + bounded controlled transfer; external picker not homologated",
+  "sources": [
+    {
+      "browser": "Chrome",
+      "backupId": "backup-17669f12-7e6f-4bd2-9c72-010af889040e",
+      "zipSizeBytes": 182376,
+      "zipSha256": "7789e8419c2cb9fcd7562b6317744dc3a641380a8f6ade0246b6268f41fd10ab",
+      "inventory": {
+        "version": 1,
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        },
+        "data": {
+          "books": [
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 1 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 1"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 120,
+              "isbn10": null,
+              "isbn13": "9780000000000",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "fisico",
+              "formatos": [
+                "fisico"
+              ],
+              "tenho_fisico": true,
+              "status_leitura": "lendo",
+              "emprestimo": null,
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": 5,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793751715473,
+              "uuid": "44000000-0000-4000-8000-000000000001",
+              "hasLocalCover": true
+            },
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 2 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 2"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 121,
+              "isbn10": null,
+              "isbn13": "9780000000001",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "ebook",
+              "formatos": [
+                "audiolivro",
+                "ebook"
+              ],
+              "tenho_fisico": false,
+              "status_leitura": "lido",
+              "emprestimo": null,
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": 6,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793751715482,
+              "uuid": "44000000-0000-4000-8000-000000000002",
+              "hasLocalCover": true
+            },
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 3 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 3"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 122,
+              "isbn10": null,
+              "isbn13": "9780000000002",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "audiolivro",
+              "formatos": [
+                "audiolivro"
+              ],
+              "tenho_fisico": true,
+              "status_leitura": "quero_ler",
+              "emprestimo": {
+                "nomePessoa": "Pessoa Sintética",
+                "emailPessoa": "synthetic@example.invalid",
+                "dataEmprestimo": "2026-10-01",
+                "dataDevolucao": "2026-12-01",
+                "devolvido": false
+              },
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": null,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793751715490,
+              "uuid": "44000000-0000-4000-8000-000000000003",
+              "hasLocalCover": true
+            }
+          ],
+          "covers": [
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "png",
+                "sizeBytes": 273,
+                "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb"
+              }
+            },
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "file": {
+                "format": "png",
+                "sizeBytes": 266,
+                "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e"
+              }
+            },
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000003",
+              "file": {
+                "format": "png",
+                "sizeBytes": 288,
+                "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae"
+              }
+            }
+          ],
+          "attachments": [
+            {
+              "type": "ebook",
+              "format": "epub",
+              "filename": "synthetic-44a.epub",
+              "sizeBytes": 1281,
+              "checksum": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+              "createdAt": 1793751715645,
+              "updatedAt": 1793751715645,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "epub",
+                "sizeBytes": 1281,
+                "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b"
+              }
+            },
+            {
+              "type": "audiobook",
+              "format": "mp3",
+              "filename": "synthetic-44a.mp3",
+              "sizeBytes": 41700,
+              "checksum": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+              "createdAt": 1793751715745,
+              "updatedAt": 1793751715745,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "mp3",
+                "sizeBytes": 41700,
+                "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906"
+              }
+            },
+            {
+              "type": "ebook",
+              "format": "pdf",
+              "filename": "synthetic-44a.pdf",
+              "sizeBytes": 131743,
+              "checksum": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+              "createdAt": 1793751715865,
+              "updatedAt": 1793751715865,
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "file": {
+                "format": "pdf",
+                "sizeBytes": 131743,
+                "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378"
+              }
+            }
+          ],
+          "positions": [
+            {
+              "locationType": "audio_seconds",
+              "location": "12.5",
+              "updatedAt": 1793751715759,
+              "attachment": "44000000-0000-4000-8000-000000000001:audiobook"
+            },
+            {
+              "locationType": "epub_cfi",
+              "location": "epubcfi(/6/2!/4/2)",
+              "updatedAt": 1793751715660,
+              "attachment": "44000000-0000-4000-8000-000000000001:ebook"
+            },
+            {
+              "locationType": "pdf_page",
+              "location": "1",
+              "updatedAt": 1793751715886,
+              "attachment": "44000000-0000-4000-8000-000000000002:ebook"
+            }
+          ],
+          "sessions": [
+            {
+              "status": "abandoned",
+              "startedAt": 1767312002000,
+              "completedAt": null,
+              "abandonedAt": 1767400000000,
+              "updatedAt": 1793751715938,
+              "bookUuid": "44000000-0000-4000-8000-000000000003",
+              "progress": [
+                {
+                  "unit": "seconds",
+                  "currentValue": 35,
+                  "totalValue": 3600,
+                  "source": "manual",
+                  "updatedAt": 1793751715945
+                }
+              ]
+            },
+            {
+              "status": "active",
+              "startedAt": 1767312000000,
+              "completedAt": null,
+              "abandonedAt": null,
+              "updatedAt": 1793751715894,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "progress": [
+                {
+                  "unit": "pages",
+                  "currentValue": 12,
+                  "totalValue": 120,
+                  "source": "manual",
+                  "updatedAt": 1793751715900
+                }
+              ]
+            },
+            {
+              "status": "completed",
+              "startedAt": 1767312001000,
+              "completedAt": 1767400000000,
+              "abandonedAt": null,
+              "updatedAt": 1793751715914,
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "progress": [
+                {
+                  "unit": "percentage",
+                  "currentValue": 100,
+                  "totalValue": 100,
+                  "source": "reader_device",
+                  "updatedAt": 1793751715920
+                }
+              ]
+            }
+          ]
+        },
+        "readbackComplete": true,
+        "visualComplete": true,
+        "errors": []
+      }
+    },
+    {
+      "browser": "Firefox",
+      "backupId": "backup-16cd15bb-6e9a-4efa-89f2-5c90bfcb2b93",
+      "zipSizeBytes": 182379,
+      "zipSha256": "7454b5a2b2de4dbe43cf99f0242e8310784f0483c1335cdd0964d5067a494e8e",
+      "inventory": {
+        "version": 1,
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        },
+        "data": {
+          "books": [
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 1 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 1"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 120,
+              "isbn10": null,
+              "isbn13": "9780000000000",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "fisico",
+              "formatos": [
+                "fisico"
+              ],
+              "tenho_fisico": true,
+              "status_leitura": "lendo",
+              "emprestimo": null,
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": 5,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793751922803,
+              "uuid": "44000000-0000-4000-8000-000000000001",
+              "hasLocalCover": true
+            },
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 2 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 2"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 121,
+              "isbn10": null,
+              "isbn13": "9780000000001",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "ebook",
+              "formatos": [
+                "audiolivro",
+                "ebook"
+              ],
+              "tenho_fisico": false,
+              "status_leitura": "lido",
+              "emprestimo": null,
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": 6,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793751922816,
+              "uuid": "44000000-0000-4000-8000-000000000002",
+              "hasLocalCover": true
+            },
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 3 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 3"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 122,
+              "isbn10": null,
+              "isbn13": "9780000000002",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "audiolivro",
+              "formatos": [
+                "audiolivro"
+              ],
+              "tenho_fisico": true,
+              "status_leitura": "quero_ler",
+              "emprestimo": {
+                "nomePessoa": "Pessoa Sintética",
+                "emailPessoa": "synthetic@example.invalid",
+                "dataEmprestimo": "2026-10-01",
+                "dataDevolucao": "2026-12-01",
+                "devolvido": false
+              },
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": null,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793751922829,
+              "uuid": "44000000-0000-4000-8000-000000000003",
+              "hasLocalCover": true
+            }
+          ],
+          "covers": [
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "png",
+                "sizeBytes": 273,
+                "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb"
+              }
+            },
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "file": {
+                "format": "png",
+                "sizeBytes": 266,
+                "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e"
+              }
+            },
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000003",
+              "file": {
+                "format": "png",
+                "sizeBytes": 288,
+                "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae"
+              }
+            }
+          ],
+          "attachments": [
+            {
+              "type": "ebook",
+              "format": "epub",
+              "filename": "synthetic-44a.epub",
+              "sizeBytes": 1281,
+              "checksum": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+              "createdAt": 1793751923025,
+              "updatedAt": 1793751923025,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "epub",
+                "sizeBytes": 1281,
+                "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b"
+              }
+            },
+            {
+              "type": "audiobook",
+              "format": "mp3",
+              "filename": "synthetic-44a.mp3",
+              "sizeBytes": 41700,
+              "checksum": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+              "createdAt": 1793751923229,
+              "updatedAt": 1793751923229,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "mp3",
+                "sizeBytes": 41700,
+                "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906"
+              }
+            },
+            {
+              "type": "ebook",
+              "format": "pdf",
+              "filename": "synthetic-44a.pdf",
+              "sizeBytes": 131743,
+              "checksum": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+              "createdAt": 1793751923459,
+              "updatedAt": 1793751923459,
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "file": {
+                "format": "pdf",
+                "sizeBytes": 131743,
+                "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378"
+              }
+            }
+          ],
+          "positions": [
+            {
+              "locationType": "audio_seconds",
+              "location": "12.5",
+              "updatedAt": 1793751923258,
+              "attachment": "44000000-0000-4000-8000-000000000001:audiobook"
+            },
+            {
+              "locationType": "epub_cfi",
+              "location": "epubcfi(/6/2!/4/2)",
+              "updatedAt": 1793751923054,
+              "attachment": "44000000-0000-4000-8000-000000000001:ebook"
+            },
+            {
+              "locationType": "pdf_page",
+              "location": "1",
+              "updatedAt": 1793751923495,
+              "attachment": "44000000-0000-4000-8000-000000000002:ebook"
+            }
+          ],
+          "sessions": [
+            {
+              "status": "abandoned",
+              "startedAt": 1767312002000,
+              "completedAt": null,
+              "abandonedAt": 1767400000000,
+              "updatedAt": 1793751923639,
+              "bookUuid": "44000000-0000-4000-8000-000000000003",
+              "progress": [
+                {
+                  "unit": "seconds",
+                  "currentValue": 35,
+                  "totalValue": 3600,
+                  "source": "manual",
+                  "updatedAt": 1793751923653
+                }
+              ]
+            },
+            {
+              "status": "active",
+              "startedAt": 1767312000000,
+              "completedAt": null,
+              "abandonedAt": null,
+              "updatedAt": 1793751923519,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "progress": [
+                {
+                  "unit": "pages",
+                  "currentValue": 12,
+                  "totalValue": 120,
+                  "source": "manual",
+                  "updatedAt": 1793751923534
+                }
+              ]
+            },
+            {
+              "status": "completed",
+              "startedAt": 1767312001000,
+              "completedAt": 1767400000000,
+              "abandonedAt": null,
+              "updatedAt": 1793751923576,
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "progress": [
+                {
+                  "unit": "percentage",
+                  "currentValue": 100,
+                  "totalValue": 100,
+                  "source": "reader_device",
+                  "updatedAt": 1793751923592
+                }
+              ]
+            }
+          ]
+        },
+        "readbackComplete": true,
+        "visualComplete": true,
+        "errors": []
+      }
+    }
+  ]
+}

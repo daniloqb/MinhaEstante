@@ -1,15 +1,19 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace = "com.booknookapp"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId "com.booknookapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 24
-        versionName "1.0.24"
+        versionCode 34
+        versionName "2.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField 'boolean', 'BACKUP_ENABLED', 'false'
+        buildConfigField 'boolean', 'AUDIOBOOK_ENABLED', 'false'
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -35,7 +39,32 @@ android {
         }
     }
     buildTypes {
+        debug {
+            buildConfigField 'boolean', 'AUDIOBOOK_ENABLED', 'true'
+            buildConfigField 'boolean', 'BACKUP_ENABLED', 'true'
+            applicationIdSuffix '.dev'
+            resValue 'string', 'app_name', 'MinhaEstante DEV'
+        }
+        restoreDebug {
+            initWith debug
+            buildConfigField 'boolean', 'AUDIOBOOK_ENABLED', 'false'
+            applicationIdSuffix '.restoretest'
+            matchingFallbacks = ['debug']
+            resValue 'string', 'app_name', 'MinhaEstante Restore TEST'
+        }
+        homologation {
+            initWith debug
+            debuggable false
+            applicationIdSuffix '.homolog'
+            matchingFallbacks = ['release']
+            buildConfigField 'boolean', 'BACKUP_ENABLED', 'true'
+            buildConfigField 'boolean', 'AUDIOBOOK_ENABLED', 'true'
+            resValue 'string', 'app_name', 'MinhaEstante Homologação'
+        }
         release {
+            // Enabled only with the separately prepared functional Android assets.
+            buildConfigField 'boolean', 'BACKUP_ENABLED', project.hasProperty('backupPrimaryAssets') ? 'true' : 'false'
+            buildConfigField 'boolean', 'AUDIOBOOK_ENABLED', project.hasProperty('backupPrimaryAssets') ? 'true' : 'false'
             def releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "booknook-release-key.jks"
             def hasKeystore = file(releaseKeystorePath).exists() || file("../${releaseKeystorePath}").exists() || file("../../${releaseKeystorePath}").exists()
             if (hasKeystore && System.getenv("ANDROID_KEYSTORE_PASSWORD")) {
@@ -45,7 +74,69 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    sourceSets.restoreDebug.java.srcDir('src/debug/java')
+    // Functional backup contracts are shared; the diagnostic Activity stays in src/debug.
+    ['debug', 'restoreDebug', 'homologation', 'release'].each { variant ->
+        sourceSets[variant].java.srcDir('src/backup/java')
+    }
+    ['debug', 'homologation', 'release'].each { variant -> sourceSets[variant].java.srcDir('src/audio/java') }
+    sourceSets.testRelease.java.srcDir('src/testHomologation/java')
+    sourceSets.homologation.assets.setSrcDirs([])
+    if (gradle.startParameter.taskNames.any { it ==~ /(?:.*:)?(?:assemble|bundle)Release/ } && !project.hasProperty('backupPrimaryAssets')) {
+        throw new GradleException('Release packaging requires the functional assets prepared by build_release_artifacts.sh')
+    }
+    if (gradle.startParameter.taskNames.any { it.contains('Homologation') } && !project.hasProperty('backupHomologationAssets')) {
+        throw new GradleException('homologation requires the normal app bundle prepared by build_android_homologation.sh')
+    }
+    if (project.hasProperty('backupHomologationAssets')) {
+        if (!gradle.startParameter.taskNames.every { it.contains('Homologation') }) {
+            throw new GradleException('backupHomologationAssets requires explicit Homologation tasks')
+        }
+        sourceSets.main.assets.setSrcDirs([])
+        sourceSets.homologation.assets.srcDir(project.property('backupHomologationAssets'))
+    }
+    // Explicit opt-in for running the synthetic native audio checks on homologation.
+    if (project.hasProperty('audioHomologationTests')) {
+        if (!project.hasProperty('backupHomologationAssets') ||
+                !gradle.startParameter.taskNames.every { it.contains('Homologation') }) {
+            throw new GradleException('audioHomologationTests requires prepared assets and explicit Homologation tasks')
+        }
+        testBuildType 'homologation'
+        // Other instrumentation suites target restoretest or a separately authorized catalogue.
+        sourceSets.androidTest.java.setSrcDirs([])
+        sourceSets.maybeCreate('androidTestHomologation').java.srcDir('src/androidTestDebug/java')
+    }
+    if (project.hasProperty('backupPrimaryAssets')) {
+        if (!gradle.startParameter.taskNames.every { it.contains('Release') }) {
+            throw new GradleException('backupPrimaryAssets requires explicit Release tasks')
+        }
+        sourceSets.main.assets.setSrcDirs([])
+        sourceSets.release.assets.setSrcDirs([project.property('backupPrimaryAssets')])
+    }
+    // This variant must NEVER package the ordinary application/public assets.
+    sourceSets.restoreDebug.assets.setSrcDirs([])
+    if (gradle.startParameter.taskNames.any { it.contains('RestoreDebug') } && !project.hasProperty('restoreSyntheticAssets')) {
+        throw new GradleException('restoreDebug requires an explicitly prepared synthetic diagnostic bundle')
+    }
+    if (project.hasProperty('restoreSyntheticAssets')) {
+        testBuildType 'restoreDebug'
+        if (!gradle.startParameter.taskNames.every { it.contains('RestoreDebug') }) {
+            throw new GradleException('restoreSyntheticAssets requires explicit RestoreDebug tasks')
+        }
+        sourceSets.main.assets.setSrcDirs([])
+        sourceSets.restoreDebug.assets.srcDir(project.property('restoreSyntheticAssets'))
+    }
+    // Isolated diagnostic bundle: exclude ALL ordinary app assets, including personal fixtures.
+    if (project.hasProperty('digitalDiagnosticAssets')) {
+        if (!gradle.startParameter.taskNames.every { it.endsWith('Debug') || it.contains('DebugUnitTest') || it.contains('DebugKotlin') || it.contains('DebugJavaWithJavac') || it.contains('DebugAndroidTestKotlin') || it.contains('DebugAndroidTestJavaWithJavac') }) {
+            throw new GradleException('digitalDiagnosticAssets requires explicit debug tasks')
+        }
+        sourceSets.main.assets.setSrcDirs([])
+        sourceSets.debug.assets.srcDir(project.property('digitalDiagnosticAssets'))
+    }
 }
+
+kotlin { jvmToolchain(21) }
 
 repositories {
     flatDir{
@@ -54,12 +145,19 @@ repositories {
 }
 
 dependencies {
+    debugImplementation 'androidx.media3:media3-exoplayer:1.11.1'
+    debugImplementation 'androidx.media3:media3-session:1.11.1'
+    homologationImplementation 'androidx.media3:media3-exoplayer:1.11.1'
+    homologationImplementation 'androidx.media3:media3-session:1.11.1'
+    releaseImplementation 'androidx.media3:media3-exoplayer:1.11.1'
+    releaseImplementation 'androidx.media3:media3-session:1.11.1'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.json:json:20240303" // Real JSON codec for JVM backup interoperability; never packaged in the app.
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')

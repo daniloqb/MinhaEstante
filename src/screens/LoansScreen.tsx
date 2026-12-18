@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Book, BookLoan, ShelfTab } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
+import {ShelfTabs} from '../components/ShelfTabs';
+import {BookStorage} from '../services/storage';
 import { WoodTopAppBar } from '../components/WoodTopAppBar';
 import { PaperCard } from '../components/PaperCard';
 import { BookCoverView } from '../components/BookCoverView';
@@ -15,8 +17,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   BookOpen,
-  Check,
-  Bookmark,
   Edit,
   ArrowRight,
   ArrowLeft,
@@ -32,6 +32,7 @@ interface LoansScreenProps {
   onReturnBook: (book: Book) => void;
   onGoToShelf: () => void;
   onSelectShelfTab?: (tab: ShelfTab) => void;
+  onOpenReading?: () => void;
 }
 
 export const LoansScreen: React.FC<LoansScreenProps> = ({
@@ -42,10 +43,19 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
   onReturnBook,
   onGoToShelf,
   onSelectShelfTab,
+  onOpenReading,
 }) => {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<'ativos' | 'historico'>('ativos');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [presentation, setPresentation] = useState(() => BookStorage.loadLoanPresentation());
+  const {activeTab, searchQuery} = presentation;
+  const setActiveTab = (activeTab: 'ativos' | 'historico') => {
+    const next = {...presentation, activeTab};
+    BookStorage.saveLoanPresentation(next);setPresentation(next);
+  };
+  const setSearchQuery = (searchQuery: string) => {
+    const next = {...presentation, searchQuery};
+    BookStorage.saveLoanPresentation(next);setPresentation(next);
+  };
   const [isBookPickerOpen, setIsBookPickerOpen] = useState(false);
   const [bookPickerQuery, setBookPickerQuery] = useState('');
 
@@ -231,7 +241,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
         }
       />
 
-      {/* Barra de Navegação de Estantes: 1. Meus Livros | 2. Lidos | 3. Quero Ler | 4. Emprestados */}
+      {/* Meus Livros | Lendo (gate existente) | Lido | Quero Ler | Emprestado */}
       <div
         className="w-full px-3 sm:px-4 py-2 flex items-center border-b gap-2 overflow-x-auto"
         style={{
@@ -239,104 +249,9 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
           borderColor: `${palette.woodBorder}40`,
         }}
       >
-        <div
-          className="flex items-center p-0.5 rounded-xl border overflow-x-auto scrollbar-none gap-0.5 max-w-full"
-          style={{
-            backgroundColor: palette.woodDark,
-            borderColor: `${palette.woodBorder}70`,
-          }}
-        >
-          {/* Aba 1: Meus Livros */}
-          <button
-            type="button"
-            onClick={() => (onSelectShelfTab ? onSelectShelfTab('todos') : onGoToShelf())}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: 'transparent',
-              color: palette.textOnWood,
-            }}
-          >
-            <BookOpen size={15} />
-            <span>{t.home.filterFormatAll}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.18)',
-                color: palette.textOnWood,
-              }}
-            >
-              {books.filter((b) => Boolean(b.tenho_fisico) || b.formato === 'ebook').length}
-            </span>
-          </button>
-
-          {/* Aba 2: Lidos */}
-          <button
-            type="button"
-            onClick={() => (onSelectShelfTab ? onSelectShelfTab('lido') : onGoToShelf())}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: 'transparent',
-              color: palette.textOnWood,
-            }}
-          >
-            <Check size={15} />
-            <span>{t.status.read}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.18)',
-                color: palette.textOnWood,
-              }}
-            >
-              {books.filter((b) => b.status_leitura === 'lido').length}
-            </span>
-          </button>
-
-          {/* Aba 3: Quero Ler */}
-          <button
-            type="button"
-            onClick={() => (onSelectShelfTab ? onSelectShelfTab('quero_ler') : onGoToShelf())}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: 'transparent',
-              color: palette.textOnWood,
-            }}
-          >
-            <Bookmark size={15} />
-            <span>{t.status.wantToRead}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.18)',
-                color: palette.textOnWood,
-              }}
-            >
-              {books.filter((b) => b.status_leitura === 'quero_ler').length}
-            </span>
-          </button>
-
-          {/* Aba 4: Emprestados (Ativo) */}
-          <button
-            type="button"
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: palette.goldPrimary,
-              color: palette.textOnGold,
-            }}
-          >
-            <Handshake size={15} />
-            <span>{t.nav.loans}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: 'rgba(0,0,0,0.25)',
-                color: palette.textOnGold,
-              }}
-            >
-              {activeBorrowedBooks.length}
-            </span>
-          </button>
-        </div>
+        <ShelfTabs palette={palette} books={books} selected="emprestados"
+          onSelect={tab => onSelectShelfTab ? onSelectShelfTab(tab) : onGoToShelf()}
+          onOpenReading={onOpenReading}/>
       </div>
 
       {/* Conteúdo Central */}

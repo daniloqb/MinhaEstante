@@ -1,4 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import {BackupSettingsSection} from '../components/BackupSettingsSection';
+import {backupPresentationMessages} from '../services/storage/backupV2/settings/presentationMessages';
+import React, { useState, useRef } from 'react';
 import { ViewMode, GroupByMode, Book } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
 import { WoodTopAppBar } from '../components/WoodTopAppBar';
@@ -6,8 +8,6 @@ import { PaperCard } from '../components/PaperCard';
 import { cacheImageLocally, isDataUrl } from '../services/imageService';
 import {
   Download,
-  Upload,
-  Share2,
   Key,
   Palette,
   Library,
@@ -15,7 +15,6 @@ import {
   Image as ImageIcon,
   CheckCircle2,
   Loader2,
-  Trash2,
   AlertTriangle,
   ChevronDown,
   Globe,
@@ -24,6 +23,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { MaShelfLogo } from '../components/MaShelfLogo';
+import { LibraryEmptyGate } from '../components/LibraryEmptyGate';
 import { useI18n } from '../i18n/I18nContext';
 import { LocaleId } from '../i18n/types';
 import { BackupService } from '../services/storage/backupService';
@@ -75,11 +75,10 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
 }) => {
   const { locale, setLocale, t, availableLocales, currentLocaleInfo } = useI18n();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isBatchCaching, setIsBatchCaching] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
-  const [isGeneratingZip, setIsGeneratingZip] = useState(false);
   const [isRestoringZip, setIsRestoringZip] = useState(false);
+  const [isBackupExportBusy, setBackupExportBusy] = useState(false);
   const [zipProgress, setZipProgress] = useState<string | null>(null);
   const [showZipRestoreModal, setShowZipRestoreModal] = useState(false);
   const [pendingZipFile, setPendingZipFile] = useState<File | null>(null);
@@ -144,19 +143,6 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
     setReadingPrefs(updated);
   };
 
-  useEffect(() => {
-    const win = window as any;
-    win.onAndroidFileSaved = (success: boolean, name: string) => {
-      if (success) {
-        setStatusMessage(`✓ Arquivo "${name || 'backup'}" salvo com sucesso no aparelho!`);
-        setTimeout(() => setStatusMessage(null), 4000);
-      }
-    };
-    return () => {
-      delete win.onAndroidFileSaved;
-    };
-  }, []);
-
   const localCoversCount = books.filter((b) => b.capaUrl && isDataUrl(b.capaUrl)).length;
   const remoteCoversCount = books.filter((b) => b.capaUrl && !isDataUrl(b.capaUrl)).length;
 
@@ -196,37 +182,19 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
 
 
 
-  const handleExportZip = async () => {
-    try {
-      setIsGeneratingZip(true);
-      setZipProgress('Iniciando empacotamento da biblioteca...');
-
-      const backup = await BackupService.exportZipBackup((step, current, total) => {
-        setZipProgress(`${step} (${current}/${total})`);
-      });
-
-      setZipProgress('Entregando arquivo para download/compartilhamento...');
-      const delivered = await BackupService.deliverBackupFile(backup);
-
-      if (delivered) {
-        setStatusMessage(`✓ Backup completo (${backup.booksCount} livros, ${backup.coversCount} capas) gerado com sucesso!`);
-      } else {
-        setStatusMessage(`✓ Arquivo "${backup.fileName}" gerado!`);
-      }
-      setTimeout(() => setStatusMessage(null), 5000);
-    } catch (err: any) {
-      alert(`Erro ao gerar backup ZIP: ${err.message}`);
-    } finally {
-      setIsGeneratingZip(false);
-      setZipProgress(null);
-    }
-  };
-
-  const handleSelectZipFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectZipFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    setPendingZipFile(file);
-    setShowZipRestoreModal(true);
+    e.target.value = '';
+    if (!file || isBackupExportBusy || isRestoringZip) return;
+    setIsRestoringZip(true);
+    try {
+      // The protected legacy route accepts only v1; v2 never reaches its importer.
+      await BackupService.validateAndExtractZip(file);
+      setPendingZipFile(file);setShowZipRestoreModal(true);
+    } catch (error) {
+      setStatusMessage(error instanceof Error && error.message === 'UNSUPPORTED_VERSION'
+        ? backupPresentationMessages[locale].incompatible : backupPresentationMessages[locale].invalid);
+    } finally {setIsRestoringZip(false);}
   };
 
   const handleConfirmRestoreZip = async () => {
@@ -266,14 +234,6 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
     }
   };
 
-  const handleConfirmClearAll = () => {
-    if (onUpdateAllBooks) {
-      onUpdateAllBooks([]);
-    }
-    setIsClearModalOpen(false);
-    setStatusMessage('Todos os livros foram apagados. Sua estante está limpa!');
-    setTimeout(() => setStatusMessage(null), 4000);
-  };
 
 
 
@@ -317,7 +277,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
           >
             <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: `${palette.woodBorder}40` }}>
               <div className="flex items-center gap-2">
-                <Archive size={20} className="text-amber-800" />
+                <Archive size={20} style={{color:palette.warningTextOnPaper}} />
                 <h3 className="font-serif font-bold text-lg" style={{ color: palette.textOnPaper }}>
                   Restaurar Backup Completo (.ZIP)
                 </h3>
@@ -372,10 +332,10 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
                   className="mt-0.5 accent-amber-800"
                 />
                 <div className="flex flex-col gap-0.5 text-xs sm:text-sm font-sans">
-                  <span className="font-semibold text-amber-950">
+                  <span className="font-semibold" style={{color:palette.textOnPaper}}>
                     Substituir biblioteca atual (Recomendado para restauração completa)
                   </span>
-                  <span className="text-xs text-stone-700">
+                  <span className="text-xs" style={{color:palette.textSecondaryOnPaper}}>
                     A biblioteca atual será substituída integralmente pelos dados do backup, garantindo consistência total de capas e IDs.
                   </span>
                 </div>
@@ -400,10 +360,10 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
                   className="mt-0.5 accent-amber-800"
                 />
                 <div className="flex flex-col gap-0.5 text-xs sm:text-sm font-sans">
-                  <span className="font-semibold text-amber-950">
+                  <span className="font-semibold" style={{color:palette.textOnPaper}}>
                     Mesclar com a biblioteca atual
                   </span>
-                  <span className="text-xs text-stone-700">
+                  <span className="text-xs" style={{color:palette.textSecondaryOnPaper}}>
                     Preserva os livros que já estão no aparelho e adiciona os registros e capas novos contidos no ZIP.
                   </span>
                 </div>
@@ -411,8 +371,8 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             </div>
 
             {restoreMode === 'replace' && (
-              <div className="p-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-xs font-sans leading-relaxed flex items-start gap-2 text-amber-950">
-                <AlertTriangle size={16} className="text-amber-800 shrink-0 mt-0.5" />
+              <div className="p-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-xs font-sans leading-relaxed flex items-start gap-2" style={{color:palette.warningTextOnPaper}}>
+                <AlertTriangle size={16} className="shrink-0 mt-0.5" style={{color:palette.warningTextOnPaper}} />
                 <span>
                   <strong>Aviso de segurança:</strong> A biblioteca atual será substituída. Em caso de qualquer falha durante a leitura do ZIP, o sistema reverterá automaticamente a ação para manter seus dados seguros.
                 </span>
@@ -435,78 +395,9 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
                 type="button"
                 onClick={handleConfirmRestoreZip}
                 className="px-5 py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm shadow-md cursor-pointer hover:brightness-105 active:scale-95 transition-all text-white select-none"
-                style={{ backgroundColor: palette.woodBorder }}
+                style={{ backgroundColor: palette.woodBorder, color: palette.textOnWoodBorder }}
               >
                 Iniciar Restauração
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Confirmação para Limpar Tudo */}
-      {isClearModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-          <div
-            className="w-full max-w-md p-5 rounded-2xl border shadow-2xl flex flex-col gap-4 animate-in zoom-in-95 duration-150"
-            style={{
-              backgroundColor: palette.paperSurface,
-              borderColor: palette.woodBorder,
-              color: palette.textOnPaper,
-            }}
-          >
-            <div className="flex items-center gap-2.5 font-serif font-bold text-base sm:text-lg text-red-900">
-              <span className="p-2 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
-                <Trash2 size={20} />
-              </span>
-              <div>
-                <h4 className="leading-tight">Atenção: Limpar todos os livros?</h4>
-                <p className="text-xs font-sans font-normal opacity-75" style={{ color: palette.textSecondaryOnPaper }}>
-                  Ação destrutiva irreversível sem backup
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs sm:text-sm font-sans leading-relaxed" style={{ color: palette.textOnPaper }}>
-              Você está prestes a apagar permanentemente todos os <strong>{books.length} {books.length === 1 ? 'livro' : 'livros'}</strong> da sua estante neste dispositivo.
-            </p>
-
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-950 text-xs sm:text-sm font-sans flex flex-col gap-2">
-              <span className="font-bold flex items-center gap-1.5 text-amber-900">
-                <AlertTriangle size={16} className="text-amber-700 shrink-0" />
-                Deseja salvar um backup antes?
-              </span>
-              <p className="text-xs opacity-90 leading-relaxed">
-                Você pode exportar o arquivo de backup completo (.ZIP) com todas as capas agora para não perder sua coleção.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  handleExportZip();
-                }}
-                className="mt-0.5 py-2 px-3 rounded-lg font-sans font-semibold text-xs sm:text-sm border border-amber-400/80 bg-amber-100 hover:bg-amber-200 active:scale-98 transition-all flex items-center justify-center gap-1.5 cursor-pointer text-amber-950 shadow-xs select-none"
-              >
-                <Download size={14} />
-                <span>Salvar Backup Completo (.ZIP) de Segurança</span>
-              </button>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/10">
-              <button
-                type="button"
-                onClick={() => setIsClearModalOpen(false)}
-                className="px-4 py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm border cursor-pointer hover:bg-black/5 select-none"
-                style={{ borderColor: palette.woodBorder, color: palette.textOnPaper }}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmClearAll}
-                className="px-4 py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm bg-red-600 hover:bg-red-700 text-white shadow-sm cursor-pointer active:scale-95 transition-all flex items-center gap-1.5 select-none"
-              >
-                <Trash2 size={14} />
-                <span>Sim, Limpar Tudo</span>
               </button>
             </div>
           </div>
@@ -716,6 +607,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             </label>
             <div className="flex gap-2">
               {[
+                { id: 'NENHUM', label: t.home.groupNone },
                 { id: 'ANO', label: 'Ano' },
                 { id: 'AUTOR', label: 'Autor' },
                 { id: 'GENERO', label: 'Gênero' },
@@ -729,7 +621,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
                     className="flex-1 py-2 sm:py-2.5 rounded-lg font-sans font-semibold text-xs sm:text-sm border cursor-pointer transition-colors select-none"
                     style={{
                       backgroundColor: isSelected ? palette.woodBorder : 'transparent',
-                      color: isSelected ? '#FFFFFF' : palette.textOnPaper,
+                      color: isSelected ? palette.textOnWoodBorder : palette.textOnPaper,
                       borderColor: palette.woodBorder,
                     }}
                   >
@@ -981,7 +873,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             <div className="flex items-center justify-between">
               <label className="text-xs sm:text-sm font-semibold font-sans flex items-center gap-1.5" style={{ color: palette.textOnPaper }}>
                 <span>✨ Chave da API Google Gemini</span>
-                <span className="text-[10px] font-sans font-medium px-2 py-0.5 rounded bg-amber-100 text-amber-900">IA / Resumos</span>
+                <span className="text-[10px] font-sans font-medium px-2 py-0.5 rounded" style={{backgroundColor:palette.isLightOak?'#fef3c7':`${palette.goldPrimary}20`,color:palette.warningTextOnPaper}}>IA / Resumos</span>
               </label>
               <span className="text-[10px] opacity-75 font-mono">aistudio.google.com</span>
             </div>
@@ -1020,7 +912,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
               className="text-[10px] font-sans px-2.5 py-0.5 rounded font-bold uppercase tracking-wider"
               style={{
                 backgroundColor: '#10b98120',
-                color: '#065f46',
+                color: palette.successTextOnPaper,
                 border: '1px solid #10b98150',
               }}
             >
@@ -1036,7 +928,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
               color: palette.textOnPaper,
             }}
           >
-            <p className="font-bold mb-1 text-amber-950 font-serif">
+            <p className="font-bold mb-1 font-serif" style={{color:palette.textOnPaper}}>
               💡 As imagens dos livros ocupam muito espaço no celular?
             </p>
             <p className="mb-2">
@@ -1069,7 +961,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             <div
               className="p-2.5 rounded-lg border flex flex-col gap-0.5"
               style={{
-                backgroundColor: remoteCoversCount > 0 ? '#fef3c7' : palette.paperSurfaceElevated,
+                backgroundColor: remoteCoversCount > 0 ? (palette.isLightOak?'#fef3c7':`${palette.goldPrimary}15`) : palette.paperSurfaceElevated,
                 borderColor: remoteCoversCount > 0 ? '#f59e0b' : palette.paperBorder,
               }}
             >
@@ -1088,7 +980,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
           {isBatchCaching && batchProgress && (
             <div className="flex flex-col gap-1.5 p-3 rounded-lg bg-black/5 border border-black/10">
               <div className="flex items-center justify-between text-xs font-sans font-bold">
-                <span className="flex items-center gap-1.5 text-amber-900">
+                <span className="flex items-center gap-1.5" style={{color:palette.warningTextOnPaper}}>
                   <Loader2 size={13} className="animate-spin" />
                   Baixando e comprimindo capas...
                 </span>
@@ -1143,146 +1035,12 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
           )}
         </PaperCard>
 
-        {/* Backup e Sincronização Local */}
-        <div id="sec-backup-local">
-          <PaperCard palette={palette} elevated className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Share2 size={20} color={palette.woodBorder} />
-              <h3 className="font-serif font-bold text-xl" style={{ color: palette.textOnPaper }}>
-                Backup e Sincronização Local
-              </h3>
-            </div>
-            <span
-              className="text-[10px] font-sans px-2.5 py-0.5 rounded font-bold uppercase tracking-wider"
-              style={{
-                backgroundColor: `${palette.goldPrimary}20`,
-                color: palette.woodDark,
-                border: `1px solid ${palette.goldPrimary}60`,
-              }}
-            >
-              100% Offline
-            </span>
-          </div>
-
-          <p className="text-xs sm:text-sm font-sans leading-relaxed" style={{ color: palette.textSecondaryOnPaper }}>
-            Salve ou restaure sua biblioteca inteira quando quiser. Funciona diretamente no seu aparelho, sem depender de nuvem de terceiros.
-          </p>
-
-          <div
-            className="p-2.5 rounded-lg border text-xs font-sans leading-relaxed flex items-center gap-2"
-            style={{
-              backgroundColor: palette.paperSurfaceElevated,
-              borderColor: `${palette.woodBorder}35`,
-            }}
-          >
-            <Archive size={16} className="shrink-0 text-amber-800" />
-            <span>
-              <strong>Backup Portátil e Seguro:</strong> Salve o pacote completo (.ZIP) com seus livros e imagens no Google Drive, WhatsApp ou pasta de Downloads do celular.
-            </span>
-          </div>
-
-          {/* 🌟 BACKUP COMPLETO PORTÁTIL (.ZIP COM CAPAS) */}
-          <div
-            className="p-3.5 rounded-xl border flex flex-col gap-3 shadow-xs"
-            style={{
-              backgroundColor: `${palette.goldPrimary}15`,
-              borderColor: palette.goldPrimary,
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-serif font-bold text-base flex items-center gap-2" style={{ color: palette.textOnPaper }}>
-                <Archive size={18} className="text-amber-800" />
-                Backup Completo Portátil (.ZIP)
-              </span>
-              <span className="text-[10px] font-sans px-2 py-0.5 rounded font-bold uppercase tracking-wider bg-amber-800 text-white">
-                Recomendado
-              </span>
-            </div>
-
-            <p className="text-xs sm:text-sm font-sans leading-relaxed" style={{ color: palette.textOnPaper }}>
-              Exporta sua biblioteca inteira com <strong>manifesto estruturado, banco de livros e todos os arquivos de capas físicas</strong>. Compatível entre Android, iOS e Web.
-            </p>
-
-            {/* Progresso de exportação ou restauração do ZIP */}
-            {(isGeneratingZip || isRestoringZip) && (
-              <div className="flex items-center gap-2 p-2.5 rounded-lg bg-black/5 border border-black/10 text-xs font-sans font-semibold animate-pulse">
-                <Loader2 size={16} className="animate-spin text-amber-900 shrink-0" />
-                <span>{zipProgress || 'Processando arquivo ZIP...'}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleExportZip}
-                disabled={isGeneratingZip || isRestoringZip}
-                className="py-3 px-3.5 rounded-xl font-sans font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer hover:brightness-105 active:scale-98 transition-all disabled:opacity-60 select-none"
-                style={{ backgroundColor: palette.goldPrimary, color: palette.textOnGold }}
-              >
-                <Download size={16} />
-                Exportar Backup Completo (.ZIP)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => zipFileInputRef.current?.click()}
-                disabled={isGeneratingZip || isRestoringZip}
-                className="py-3 px-3.5 rounded-xl font-sans font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer hover:brightness-105 active:scale-98 transition-all text-white disabled:opacity-60 select-none"
-                style={{ backgroundColor: palette.woodBorder }}
-              >
-                <Upload size={16} />
-                Restaurar Backup (.ZIP)
-              </button>
-
-              <input
-                ref={zipFileInputRef}
-                type="file"
-                accept=".zip,application/zip,application/x-zip-compressed,application/json,text/json,.json"
-                className="hidden"
-                onChange={handleSelectZipFile}
-              />
-            </div>
-          </div>
-
-            {/* Gerenciamento / Limpar Tudo */}
-            <div className="pt-2.5 mt-1 border-t border-black/10 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-sans font-semibold text-red-900">
-                  <Trash2 size={14} className="text-red-600" />
-                  <span>Gerenciamento da Estante</span>
-                </div>
-                <span className="text-xs font-sans tabular-nums opacity-75" style={{ color: palette.textSecondaryOnPaper }}>
-                  {books.length} {books.length === 1 ? 'livro salvo' : 'livros salvos'}
-                </span>
-              </div>
-
-              <div
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border"
-                style={{
-                  backgroundColor: '#ef44440a',
-                  borderColor: '#ef444430',
-                }}
-              >
-                <div className="text-xs sm:text-sm font-sans flex flex-col gap-0.5">
-                  <span className="font-semibold text-red-950">Limpar Tudo</span>
-                  <span className="text-xs opacity-80" style={{ color: palette.textOnPaper }}>
-                    Apaga todos os livros locais da estante para recomeçar sua biblioteca do zero.
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsClearModalOpen(true)}
-                  disabled={books.length === 0}
-                  className="px-3.5 py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 border border-red-300 bg-red-100/90 text-red-900 hover:bg-red-200 active:scale-95 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 shadow-xs select-none"
-                >
-                  <Trash2 size={14} className="text-red-700" />
-                  <span>Limpar Tudo</span>
-                </button>
-              </div>
-            </div>
-          </PaperCard>
+        <div id="sec-backup-local" className="flex flex-col gap-4">
+          <BackupSettingsSection palette={palette} books={books} disabled={isRestoringZip} onBusyChange={setBackupExportBusy}
+            onLegacyRestore={()=>zipFileInputRef.current?.click()}/>
+          {zipProgress&&<p role="status" className="font-sans text-sm" style={{color:palette.textSecondaryOnWood}}>{zipProgress}</p>}
+          <input ref={zipFileInputRef} type="file" accept=".zip,application/zip,application/x-zip-compressed" className="hidden" onChange={handleSelectZipFile}/>
+          <LibraryEmptyGate palette={palette} disabled={isBackupExportBusy || isRestoringZip}/>
         </div>
 
         {/* Sobre o App */}
@@ -1292,7 +1050,7 @@ export const SettingsBackupScreen: React.FC<SettingsBackupScreenProps> = ({
             className="font-serif font-bold text-lg"
             style={{ color: palette.goldPrimary }}
           >
-            Booknook · v1.0.0 (Build 20)
+            Booknook · v2.1 (Build 34)
           </span>
           <span
             className="text-xs opacity-80"

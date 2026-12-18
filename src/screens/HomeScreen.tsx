@@ -1,6 +1,9 @@
+import {ShelfTabs} from '../components/ShelfTabs';
+import {groupShelfBooks} from '../features/shelf/presentation';
 import React, { useState, useMemo } from 'react';
-import { Book, ShelfTab, ViewMode, GroupByMode, SortOption, BookFormat } from '../types/book';
+import { Book, ShelfTab, ViewMode, GroupByMode, SortOption, BookFormat, getBookFormats } from '../types/book';
 import { WoodPalette } from '../theme/woodTheme';
+import {ResponsiveShelfGrid} from '../components/ResponsiveShelfGrid';
 import { WoodShelf } from '../components/WoodShelf';
 import { BookCoverView } from '../components/BookCoverView';
 import { PaperCard } from '../components/PaperCard';
@@ -16,11 +19,10 @@ import {
   List as ListIcon,
   X,
   BookOpen,
-  Library,
-  Check,
   Bookmark,
-  Handshake,
+  Library,
   Tablet,
+  Headphones,
 } from 'lucide-react';
 
 export interface HomeScreenProps {
@@ -51,6 +53,7 @@ export interface HomeScreenProps {
   onOpenFiltersModal: () => void;
   onAddBookClick: () => void;
   onOpenLoans?: () => void;
+  onOpenReading?: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -78,6 +81,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenFiltersModal,
   onAddBookClick,
   onOpenLoans,
+  onOpenReading,
 }) => {
   const { t } = useI18n();
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
@@ -88,55 +92,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     onViewModeChange(mode);
   };
 
-  // Contadores reais de cada aba da estante unificada
-  const tabCounts = useMemo(() => {
-    return {
-      todos: allBooks.filter((b) => Boolean(b.tenho_fisico) || b.formato === 'ebook').length,
-      lido: allBooks.filter((b) => b.status_leitura === 'lido').length,
-      quero_ler: allBooks.filter((b) => b.status_leitura === 'quero_ler').length,
-      emprestados: allBooks.filter((b) => b.emprestimo && !b.emprestimo.devolvido).length,
-    };
-  }, [allBooks]);
-
-  // Agrupamento para a estante de capas
-  const groupedShelves = useMemo(() => {
-    if (groupBy === 'ANO') {
-      const map = new Map<number | null, Book[]>();
-      books.forEach((book) => {
-        const year =
-          statusTab === 'lido'
-            ? book.anoLeitura ?? null
-            : (book.anoLeitura || book.anoPublicacao) ?? null;
-        if (!map.has(year)) map.set(year, []);
-        map.get(year)!.push(book);
-      });
-
-      return Array.from(map.entries()).sort((a, b) => {
-        if (a[0] == null) return 1;
-        if (b[0] == null) return -1;
-        return b[0] - a[0];
-      });
-    }
-
-    if (groupBy === 'AUTOR') {
-      const map = new Map<string, Book[]>();
-      books.forEach((book) => {
-        const author = book.autores[0] || 'Autor desconhecido';
-        if (!map.has(author)) map.set(author, []);
-        map.get(author)!.push(book);
-      });
-      return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-    }
-
-    // GENERO
-    const map = new Map<string, Book[]>();
-    books.forEach((book) => {
-      const genre = book.generos[0] || 'Geral';
-      if (!map.has(genre)) map.set(genre, []);
-      map.get(genre)!.push(book);
-    });
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [books, groupBy, statusTab]);
+  const groupedShelves = useMemo(() => groupShelfBooks(books, groupBy, statusTab), [books, groupBy, statusTab]);
 
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
@@ -226,118 +182,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           borderColor: `${palette.woodBorder}40`,
         }}
       >
-        {/* Segmented Button com contadores: 1. Meus Livros | 2. Lidos | 3. Quero Ler | 4. Emprestados */}
-        <div
-          className="flex items-center p-0.5 rounded-xl border overflow-x-auto scrollbar-none gap-0.5 max-w-full"
-          style={{
-            backgroundColor: palette.woodDark,
-            borderColor: `${palette.woodBorder}70`,
-          }}
-        >
-          {/* Aba 1: Meus Livros */}
-          <button
-            type="button"
-            onClick={() => onStatusTabChange('todos')}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor:
-                statusTab === 'todos' || statusTab === 'meus_livros'
-                  ? palette.goldPrimary
-                  : 'transparent',
-              color:
-                statusTab === 'todos' || statusTab === 'meus_livros'
-                  ? palette.textOnGold
-                  : palette.textOnWood,
-            }}
-          >
-            <BookOpen size={15} />
-            <span>{t.home.filterFormatAll}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor:
-                  statusTab === 'todos' || statusTab === 'meus_livros'
-                    ? 'rgba(0,0,0,0.25)'
-                    : 'rgba(255,255,255,0.18)',
-                color:
-                  statusTab === 'todos' || statusTab === 'meus_livros'
-                    ? palette.textOnGold
-                    : palette.textOnWood,
-              }}
-            >
-              {tabCounts.todos}
-            </span>
-          </button>
-
-          {/* Aba 2: Lidos */}
-          <button
-            type="button"
-            onClick={() => onStatusTabChange('lido')}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: statusTab === 'lido' ? palette.goldPrimary : 'transparent',
-              color: statusTab === 'lido' ? palette.textOnGold : palette.textOnWood,
-            }}
-          >
-            <Check size={15} />
-            <span>{t.status.read}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: statusTab === 'lido' ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.18)',
-                color: statusTab === 'lido' ? palette.textOnGold : palette.textOnWood,
-              }}
-            >
-              {tabCounts.lido}
-            </span>
-          </button>
-
-          {/* Aba 3: Quero Ler */}
-          <button
-            type="button"
-            onClick={() => onStatusTabChange('quero_ler')}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: statusTab === 'quero_ler' ? palette.goldPrimary : 'transparent',
-              color: statusTab === 'quero_ler' ? palette.textOnGold : palette.textOnWood,
-            }}
-          >
-            <Bookmark size={15} />
-            <span>{t.status.wantToRead}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: statusTab === 'quero_ler' ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.18)',
-                color: statusTab === 'quero_ler' ? palette.textOnGold : palette.textOnWood,
-              }}
-            >
-              {tabCounts.quero_ler}
-            </span>
-          </button>
-
-          {/* Aba 4: Emprestados */}
-          <button
-            type="button"
-            onClick={onOpenLoans}
-            className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-sans font-semibold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 sm:gap-1.5 shrink-0 select-none"
-            style={{
-              backgroundColor: 'transparent',
-              color: palette.textOnWood,
-            }}
-          >
-            <Handshake size={15} />
-            <span>{t.nav.loans}</span>
-            <span
-              className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-sans font-bold tabular-nums"
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.18)',
-                color: palette.textOnWood,
-              }}
-            >
-              {tabCounts.emprestados}
-            </span>
-          </button>
-        </div>
+        <ShelfTabs palette={palette} books={allBooks} selected={statusTab} onSelect={onStatusTabChange}
+          onOpenReading={onOpenReading} onOpenLoans={onOpenLoans}/>
 
         {/* Alternar Modo: Capas | Lista */}
         <div
@@ -464,7 +310,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               }}
             >
               {selectedFormat === 'ebook' ? <Tablet size={13} /> : <BookOpen size={13} />}
-              <span>Formato: {selectedFormat === 'ebook' ? 'E-books' : 'Físicos'}</span>
+              <span>Formato: {selectedFormat === 'ebook' ? t.format.ebook : selectedFormat === 'audiolivro' ? t.format.audiobook : t.format.physical}</span>
               {onFormatFilterChange && (
                 <button
                   type="button"
@@ -520,7 +366,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               style={{ color: palette.textSecondaryOnWood }}
             >
               {statusTab === 'todos' || statusTab === 'meus_livros'
-                ? 'Sua estante reúne seus livros físicos e e-books digitais em um só lugar.'
+                ? t.ownership.description
                 : statusTab === 'lido'
                 ? 'Registre suas leituras finalizadas com avaliação e data.'
                 : 'Adicione livros que você deseja ler em breve.'}
@@ -545,6 +391,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 : 'Adicionar à lista Quero Ler'}
             </button>
           </div>
+        ) : viewMode === 'CAPAS' && groupBy === 'NENHUM' ? (
+          <ResponsiveShelfGrid key="mode-shelf-grid" palette={palette}>
+            {books.map(book => <div key={`grid-book-${book.id}`} className="flex flex-col items-center group min-w-0">
+                  <BookCoverView
+                    palette={palette}
+                    book={book}
+                    title={book.titulo}
+                    author={book.autores[0]}
+                    coverUrl={book.capaUrl}
+                    width={108}
+                    height={160}
+                    onClick={() => onSelectBook(book)}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      onOpenQuickAction(book);
+                    }}
+                  />
+            </div>)}
+          </ResponsiveShelfGrid>
         ) : viewMode === 'CAPAS' ? (
           /* Visualização de Prateleiras com Rolagem Horizontal */
           <div key="mode-shelf-covers" className="flex flex-col gap-8 pt-4">
@@ -625,33 +490,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         className="font-serif font-bold text-lg sm:text-xl leading-snug line-clamp-2"
                         style={{ color: palette.textOnPaper }}
                       >
-                        {book.titulo}
+                        <button type="button"
+                          aria-label={[book.titulo, book.autores[0]].filter(Boolean).join(' — ')}
+                          className="text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                          onClick={(event) => { event.stopPropagation(); onSelectBook(book); }}>
+                          {book.titulo}
+                        </button>
                       </h3>
 
-                      {/* Selo de formato e posse */}
-                      <div className="flex items-center gap-1 shrink-0">
-                        {book.formato === 'ebook' ? (
+                      {/* Modalidades declaradas, independentes da posse. */}
+                      <div className="flex flex-wrap items-center justify-end gap-1 shrink-0 max-w-[50%]">
+                        {getBookFormats(book).map((format) => (
                           <span
-                            className="text-xs font-sans font-semibold px-2.5 py-0.5 rounded-full border flex items-center gap-1 bg-purple-50 text-purple-900 border-purple-300"
-                            title="Formato E-book digital"
-                          >
-                            <Tablet size={12} />
-                            E-book
-                          </span>
-                        ) : book.tenho_fisico ? (
-                          <span
+                            key={format}
                             className="text-xs font-sans font-semibold px-2.5 py-0.5 rounded-full border flex items-center gap-1"
-                            style={{
-                              backgroundColor: `${palette.goldPrimary}25`,
-                              borderColor: palette.goldPrimary,
-                              color: palette.woodBorder,
-                            }}
-                            title="Exemplar físico em casa"
+                            style={{ backgroundColor: `${palette.goldPrimary}25`, borderColor: palette.goldPrimary, color: palette.woodBorder }}
                           >
-                            <Library size={12} />
-                            Físico
+                            {format === 'ebook' ? <Tablet size={12} /> : format === 'audiolivro' ? <Headphones size={12} /> : <Library size={12} />}
+                            {format === 'ebook' ? t.format.ebook : format === 'audiolivro' ? t.format.audiobook : t.format.physical}
                           </span>
-                        ) : null}
+                        ))}
                       </div>
                     </div>
 

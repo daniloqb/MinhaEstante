@@ -1,13 +1,18 @@
-import { Book, ReadingStatus, BookFormat, BookOrigin, getBookFormats } from '../../types/book';
+import { restoredCatalogActive } from '../library/activeCatalog';
+import { assertActiveCover } from '../library/coverOwnership';
+import { Book, ReadingStatus, BookFormat, BookOrigin, getBookFormats, isBookOwned } from '../../types/book';
 import { IBookRepository, IDatabaseService, DbBookRow } from './types';
 import { DatabaseService } from './databaseService';
 import { CoverStorageService } from '../storage/coverStorageService';
+import { RestoreImportContext } from './restoreImportContext';
 
 export class BookRepository implements IBookRepository {
   private db: IDatabaseService;
+  private readonly usesActiveCatalog: boolean;
 
-  constructor(dbService?: IDatabaseService) {
+  constructor(dbService?: IDatabaseService, activeContext = false) {
     this.db = dbService || DatabaseService.getInstance();
+    this.usesActiveCatalog = activeContext || !dbService || dbService === DatabaseService.getInstance();
   }
 
   async initialize(): Promise<void> {
@@ -87,8 +92,8 @@ export class BookRepository implements IBookRepository {
       anoLeitura: row.ano_leitura != null ? Number(row.ano_leitura) : null,
       nota: row.nota != null ? Number(row.nota) : null,
       observacoes: row.observacoes || null,
-      dataCadastro: Number(row.data_cadastro) || Date.now(),
-      dataAtualizacao: Number(row.data_atualizacao) || Date.now(),
+      dataCadastro: row.data_cadastro == null ? Date.now() : Number(row.data_cadastro),
+      dataAtualizacao: row.data_atualizacao == null ? Date.now() : Number(row.data_atualizacao),
       uuid: row.uuid || undefined,
     };
   }
@@ -104,10 +109,7 @@ export class BookRepository implements IBookRepository {
     const formatos = getBookFormats(book);
     const formatosJson = JSON.stringify(formatos);
     const formato = book.formato || formatos[0] || 'fisico';
-    const tenhoFisico = (typeof book.tenho_fisico === 'boolean'
-      ? book.tenho_fisico
-      : (book.tenho_fisico !== undefined ? Boolean(book.tenho_fisico) : formatos.includes('fisico'))
-    ) ? 1 : 0;
+    const tenhoFisico = isBookOwned(book) ? 1 : 0;
     const statusLeitura = book.status_leitura || 'nenhum';
 
     const uuid = book.uuid || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `book-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`);
@@ -172,7 +174,9 @@ export class BookRepository implements IBookRepository {
   }
 
   async insert(book: Omit<Book, 'id'> | Book): Promise<Book> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).insert(book));
     await this.initialize();
+    if (this.usesActiveCatalog) assertActiveCover(book.capaLocalPath);
     const now = Date.now();
     let bookToSave: Book = { ...(book as Book) };
 
@@ -210,13 +214,33 @@ export class BookRepository implements IBookRepository {
     };
   }
 
+  /** No image download, generated source IDs or timestamp updates during restore. */
+  async importRestored(book: Book, scope: RestoreImportContext): Promise<Book> {
+    RestoreImportContext.assert(scope,this.db);
+    if (!book.uuid || await this.getByUuid(book.uuid)) throw new Error('Restore book identity conflict');
+    const params = this.bookToInsertParams({ ...book, id: undefined }, book.dataAtualizacao);
+    params[24] = book.dataCadastro; params[25] = book.dataAtualizacao;
+    await this.db.execute(`INSERT INTO books (
+      id, origem, id_externo, titulo, subtitulo, autores_json, editora,
+      ano_publicacao, paginas, isbn10, isbn13, generos_json, descricao,
+      capa_url, capa_local_path, formato, formatos_json, tenho_fisico, status_leitura,
+      emprestimo_json, mes_leitura, ano_leitura, nota, observacoes,
+      data_cadastro, data_atualizacao, uuid
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`, params);
+    const saved = await this.getByUuid(book.uuid);
+    if (!saved) throw new Error('Restore book missing after insert');
+    return saved;
+  }
+
   async update(book: Book): Promise<Book> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).update(book));
     await this.initialize();
     const now = Date.now();
     let bookToSave: Book = { ...book };
 
     const oldBook = await this.getById(book.id);
     const oldPath = oldBook?.capaLocalPath;
+    if (this.usesActiveCatalog) assertActiveCover(book.capaLocalPath,oldPath);
 
     // Se a capa foi alterada e é um novo Data URL ou nova imagem
     if (book.capaUrl && (book.capaUrl.startsWith('data:image/') || (book.capaUrl.startsWith('http') && book.capaUrl !== oldBook?.capaUrl))) {
@@ -228,7 +252,7 @@ export class BookRepository implements IBookRepository {
         // Limpeza segura da capa anterior se for diferente e não for usada por outro livro
         if (oldPath && oldPath !== relativePath) {
           const count = await this.countCoverReferences(oldPath, book.id);
-          if (count === 0) {
+          if (count === 0 && !(this.usesActiveCatalog && restoredCatalogActive())) {
             await CoverStorageService.deleteCover(oldPath);
           }
         }
@@ -243,10 +267,7 @@ export class BookRepository implements IBookRepository {
     const formatos = getBookFormats(bookToSave);
     const formatosJson = JSON.stringify(formatos);
     const formato = bookToSave.formato || formatos[0] || 'fisico';
-    const tenhoFisico = (typeof bookToSave.tenho_fisico === 'boolean'
-      ? bookToSave.tenho_fisico
-      : (bookToSave.tenho_fisico !== undefined ? Boolean(bookToSave.tenho_fisico) : formatos.includes('fisico'))
-    ) ? 1 : 0;
+    const tenhoFisico = isBookOwned(bookToSave) ? 1 : 0;
     const statusLeitura = bookToSave.status_leitura || 'nenhum';
 
     const params = [
@@ -298,6 +319,7 @@ export class BookRepository implements IBookRepository {
   }
 
   async delete(id: number): Promise<boolean> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).delete(id));
     await this.initialize();
     const bookToDelete = await this.getById(id);
     const result = await this.db.execute(`DELETE FROM books WHERE id = ?;`, [id]);
@@ -305,7 +327,7 @@ export class BookRepository implements IBookRepository {
 
     if (changes > 0 && bookToDelete?.capaLocalPath) {
       const remainingRefs = await this.countCoverReferences(bookToDelete.capaLocalPath, id);
-      if (remainingRefs === 0) {
+      if (remainingRefs === 0 && !(this.usesActiveCatalog && restoredCatalogActive())) {
         await CoverStorageService.deleteCover(bookToDelete.capaLocalPath);
       }
     }
@@ -327,6 +349,7 @@ export class BookRepository implements IBookRepository {
   }
 
   async clearAll(): Promise<void> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).clearAll());
     await this.initialize();
     await this.db.execute(`DELETE FROM books;`);
   }
@@ -335,8 +358,10 @@ export class BookRepository implements IBookRepository {
    * Inserção em lote protegida por transação atômica
    */
   async bulkInsert(books: Book[]): Promise<number> {
+    if (this.db instanceof DatabaseService) return this.db.withLibraryOperation(db => new BookRepository(db,this.usesActiveCatalog).bulkInsert(books));
     await this.initialize();
     if (!books || books.length === 0) return 0;
+    if (this.usesActiveCatalog) for (const book of books) assertActiveCover(book.capaLocalPath);
 
     let inserted = 0;
     await this.db.runInTransaction(async (tx) => {
@@ -344,6 +369,9 @@ export class BookRepository implements IBookRepository {
       const now = Date.now();
       for (const book of books) {
         const params = this.bookToInsertParams(book, now);
+        // Batch imports/rollback retain source dates. Interactive insert/update still stamp now.
+        params[24] = book.dataCadastro ?? now;
+        params[25] = book.dataAtualizacao ?? now;
         await executor.execute(
           `INSERT INTO books (
             id, origem, id_externo, titulo, subtitulo, autores_json, editora,

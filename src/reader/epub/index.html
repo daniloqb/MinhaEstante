@@ -1,0 +1,9 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>EPUB</title></head>
+<body><main><div id="book"></div>
+<header class="reader-chrome" id="header"><button id="back">‹</button><div><p id="title"></p><p id="chapter" aria-live="polite"></p></div><button id="annotate" hidden></button></header>
+<p id="error" role="alert"></p>
+<div class="reader-chrome" id="footer"><section id="appearance" hidden><label><span id="fontLabel"></span><input id="font" type="range" min="80" max="220" step="10" value="110"></label><label><span id="lineLabel"></span><input id="line" type="range" min="1.2" max="2.2" step="0.1" value="1.6"></label><select id="theme"><option value="sepia"></option><option value="light"></option><option value="dark"></option></select></section>
+<p id="progress" role="status"></p><nav><button id="previous">‹</button><select id="contents"></select><button id="next">›</button><button id="settings">Aa</button><button id="goTo" disabled></button></nav></div>
+<dialog id="jump" aria-labelledby="jumpTitle"><form id="jumpForm"><h2 id="jumpTitle"></h2><p id="jumpPosition"></p><label><span id="jumpLabel"></span><input id="jumpValue" type="number" min="0" max="100" step="any" required></label><div><button id="jumpCancel" type="button"></button><button id="jumpGo" type="submit"></button></div></form></dialog>
+</main><script type="module" src="./main.ts"></script></body></html>

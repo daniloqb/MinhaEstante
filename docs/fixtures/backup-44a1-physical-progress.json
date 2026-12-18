@@ -1,0 +1,895 @@
+{
+  "date": "2026-11-06",
+  "phase": "4.4A.1 physical continuation",
+  "state": "closed; see backup-44a1-physical-final.json for final evidence",
+  "device": {
+    "model": "22101316G",
+    "android": "14",
+    "api": 34,
+    "abi": "arm64-v8a",
+    "wakefulness": "Dozing",
+    "lastObservedWebViewVisibility": "hidden"
+  },
+  "packagesUpdatedWithExplicitAuthorization": [
+    "com.booknookapp.restoretest",
+    "com.booknookapp.restoretest.test"
+  ],
+  "version": "31 / 2.0-31",
+  "targets": {
+    "A": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+    "B": "c963e4cf-51dc-4293-8114-8d1d821134ff",
+    "C": "9a4002e7-f0be-48da-baa4-746e9592985a"
+  },
+  "tests": {
+    "vitest": 1109,
+    "files": 50,
+    "jvm": 112,
+    "instrumentedDistinct": 4,
+    "physicalIsolationProbes": 27
+  },
+  "androidExport": {
+    "operationId": "backup-45d575d9-c3c8-444a-9a0a-822238a508c9",
+    "sourceTargetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+    "receipt": {
+      "status": "verified",
+      "outputBytes": 137364,
+      "zipSha256": "93e3b7367cc3223b0aef959e02d9ab3dc82b1bb58032955162712c81bd6f2c2a",
+      "durationMs": 348,
+      "writeDurationMs": 289,
+      "destination": "saf",
+      "entries": [
+        {
+          "archivePath": "books.json",
+          "sizeBytes": 2348,
+          "sha256": "5366e0359fd8694779db6fab227d31fb40471fdca6fd64939821c64387841338",
+          "crc32": 2152265679,
+          "method": 8
+        },
+        {
+          "archivePath": "reading.json",
+          "sizeBytes": 1798,
+          "sha256": "3d4bc8b1dacfaa4091c23f4045846efc3250b15fa723e1ae49fdf957eccbbbbd",
+          "crc32": 2087426781,
+          "method": 8
+        },
+        {
+          "archivePath": "covers/44000000-0000-4000-8000-000000000001.png",
+          "sizeBytes": 273,
+          "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb",
+          "crc32": 3245873203,
+          "method": 8
+        },
+        {
+          "archivePath": "covers/44000000-0000-4000-8000-000000000002.png",
+          "sizeBytes": 266,
+          "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e",
+          "crc32": 2726407494,
+          "method": 8
+        },
+        {
+          "archivePath": "covers/44000000-0000-4000-8000-000000000003.png",
+          "sizeBytes": 288,
+          "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae",
+          "crc32": 1084903839,
+          "method": 8
+        },
+        {
+          "archivePath": "media/ebooks/a0fa9e46-a9b7-4e2f-991d-841faa336de5.epub",
+          "sizeBytes": 1281,
+          "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+          "crc32": 2046070536,
+          "method": 8
+        },
+        {
+          "archivePath": "media/audiobooks/5c5635db-ee12-4b48-b128-9c9b62232465.mp3",
+          "sizeBytes": 41700,
+          "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+          "crc32": 3861281128,
+          "method": 8
+        },
+        {
+          "archivePath": "media/ebooks/0490a7d8-5e64-47b4-a732-4f3ccda7b908.pdf",
+          "sizeBytes": 131743,
+          "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+          "crc32": 3359586867,
+          "method": 8
+        }
+      ]
+    },
+    "nativeJournal": "completed",
+    "deviceHostShaMatched": true
+  },
+  "roundtrip": {
+    "synthetic": true,
+    "source": "original Web A",
+    "reports": [
+      {
+        "destination": "android-a-both-chrome-restore",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      },
+      {
+        "destination": "android-a-both-firefox-restore",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      },
+      {
+        "destination": "android-a-both-pwa-offline",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      }
+    ]
+  },
+  "cycles": {
+    "androidAtoChrome": "equivalent/reopened/recovered twice",
+    "androidAtoFirefox": "equivalent/reopened/recovered twice",
+    "androidAtoPwa": "equivalent/standalone/reopened/recovered twice/offline",
+    "androidAtoC": "pending"
+  },
+  "pending": [
+    "B export after foreground resumes",
+    "Android A to empty C",
+    "expiry and cancellation essential physical checks"
+  ],
+  "constraint": {
+    "normalAdbWakeup": "rejected by Android: INJECT_EVENTS permission required",
+    "permissionGranted": false,
+    "bypassAttempted": false
+  },
+  "decision": "NO-GO 4.4B while physical matrix incomplete",
+  "productionMetadataUnchanged": true,
+  "devAbsent": true,
+  "personalBackupAccess": false,
+  "stagingDeleted": false,
+  "commit": false,
+  "push": false,
+  "release": false,
+  "androidExportB": {
+    "sourceTargetId": "c963e4cf-51dc-4293-8114-8d1d821134ff",
+    "revision": "8fc50ec2f339cd47359270c414ee55f0528b724440554e84f2dfc5c55998c6aa",
+    "report": {
+      "operationId": "backup-f4a25287-ed44-4d4e-9205-4229c5859f97",
+      "status": "verified",
+      "receipt": {
+        "status": "verified",
+        "outputBytes": 137373,
+        "zipSha256": "cf45c5e65dcf2e88e55b0a21e5c19e1d9539b7a495f5a20458f3e329460d3a9f",
+        "durationMs": 942,
+        "writeDurationMs": 806,
+        "destination": "saf",
+        "entries": [
+          {
+            "archivePath": "books.json",
+            "sizeBytes": 2360,
+            "sha256": "0de221ae97118352a4146e0617588487304fb935a38fc402ca398c2536028edb",
+            "crc32": 404366126,
+            "method": 8
+          },
+          {
+            "archivePath": "reading.json",
+            "sizeBytes": 1798,
+            "sha256": "2698658b4b6bc09633c71eac585d315a94ca02cfb105e2c61e122cc9014a6849",
+            "crc32": 186724112,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44100000-0000-4000-8000-000000000001.png",
+            "sizeBytes": 273,
+            "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb",
+            "crc32": 3245873203,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44100000-0000-4000-8000-000000000002.png",
+            "sizeBytes": 266,
+            "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e",
+            "crc32": 2726407494,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44100000-0000-4000-8000-000000000003.png",
+            "sizeBytes": 288,
+            "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae",
+            "crc32": 1084903839,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/f5b94d12-fc18-4478-bf3a-c36743f41a84.epub",
+            "sizeBytes": 1281,
+            "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+            "crc32": 2046070536,
+            "method": 8
+          },
+          {
+            "archivePath": "media/audiobooks/46615f1d-2a72-4714-a011-275bf9fdacdd.mp3",
+            "sizeBytes": 41700,
+            "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+            "crc32": 3861281128,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/31b71bad-c2fc-4483-985e-ac65f2f76f5e.pdf",
+            "sizeBytes": 131743,
+            "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+            "crc32": 3359586867,
+            "method": 8
+          }
+        ]
+      },
+      "omitted": [],
+      "partialMayRemain": false,
+      "outputClosed": true,
+      "requested": {
+        "ebooks": 2,
+        "audiobooks": 1
+      },
+      "includedMedia": 3,
+      "blockedFiles": []
+    },
+    "comparisonWithOriginalWeb": {
+      "status": "equivalent",
+      "semanticMatch": true,
+      "differences": [],
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      }
+    },
+    "transferSha256": "cf45c5e65dcf2e88e55b0a21e5c19e1d9539b7a495f5a20458f3e329460d3a9f"
+  },
+  "catalogCEmpty": {
+    "integrity": "unavailable",
+    "inventory": {
+      "version": 1,
+      "counts": {
+        "books": 0,
+        "covers": 0,
+        "attachments": 0,
+        "positions": 0,
+        "sessions": 0,
+        "progress": 0
+      },
+      "data": {
+        "books": [],
+        "covers": [],
+        "attachments": [],
+        "positions": [],
+        "sessions": []
+      },
+      "readbackComplete": true,
+      "visualComplete": true,
+      "errors": []
+    },
+    "states": []
+  },
+  "catalogCInspection": "started; host wait timed out while WebView remained hidden; no restore executed",
+  "sessionExpiry": "previous host awaitPromise timed out while hidden; a new physical picker probe remains pending",
+  "catalogC": {
+    "targetId": "9a4002e7-f0be-48da-baa4-746e9592985a",
+    "before": {
+      "integrity": "unavailable",
+      "inventory": {
+        "version": 1,
+        "counts": {
+          "books": 0,
+          "covers": 0,
+          "attachments": 0,
+          "positions": 0,
+          "sessions": 0,
+          "progress": 0
+        },
+        "data": {
+          "books": [],
+          "covers": [],
+          "attachments": [],
+          "positions": [],
+          "sessions": []
+        },
+        "readbackComplete": true,
+        "visualComplete": true,
+        "errors": []
+      },
+      "states": []
+    },
+    "reopened": {
+      "integrity": "verified",
+      "inventory": {
+        "version": 1,
+        "counts": {
+          "books": 3,
+          "covers": 3,
+          "attachments": 3,
+          "positions": 3,
+          "sessions": 3,
+          "progress": 3
+        },
+        "data": {
+          "books": [
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 1 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 1"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 120,
+              "isbn10": null,
+              "isbn13": "9780000000000",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "fisico",
+              "formatos": [
+                "fisico"
+              ],
+              "tenho_fisico": true,
+              "status_leitura": "lendo",
+              "emprestimo": null,
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": 5,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793971030397,
+              "uuid": "44000000-0000-4000-8000-000000000001",
+              "hasLocalCover": true
+            },
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 2 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 2"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 121,
+              "isbn10": null,
+              "isbn13": "9780000000001",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "ebook",
+              "formatos": [
+                "audiolivro",
+                "ebook"
+              ],
+              "tenho_fisico": false,
+              "status_leitura": "lido",
+              "emprestimo": null,
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": 6,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793971030406,
+              "uuid": "44000000-0000-4000-8000-000000000002",
+              "hasLocalCover": true
+            },
+            {
+              "origem": "manual",
+              "idExterno": null,
+              "titulo": "Homologação 44A — livro 3 日本語",
+              "subtitulo": "Dados inteiramente sintéticos",
+              "autores": [
+                "Autor sintético 3"
+              ],
+              "editora": "Editora de testes",
+              "anoPublicacao": 2026,
+              "paginas": 122,
+              "isbn10": null,
+              "isbn13": "9780000000002",
+              "generos": [
+                "Teste"
+              ],
+              "descricao": "Fixture exclusiva de homologação",
+              "capaUrl": null,
+              "formato": "audiolivro",
+              "formatos": [
+                "audiolivro"
+              ],
+              "tenho_fisico": true,
+              "status_leitura": "quero_ler",
+              "emprestimo": {
+                "nomePessoa": "Pessoa Sintética",
+                "emailPessoa": "synthetic@example.invalid",
+                "dataEmprestimo": "2026-10-01",
+                "dataDevolucao": "2026-12-01",
+                "devolvido": false
+              },
+              "mesLeitura": null,
+              "anoLeitura": null,
+              "nota": null,
+              "observacoes": "synthetic-validation-44a",
+              "dataCadastro": 1767225600000,
+              "dataAtualizacao": 1793971030418,
+              "uuid": "44000000-0000-4000-8000-000000000003",
+              "hasLocalCover": true
+            }
+          ],
+          "covers": [
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "png",
+                "sizeBytes": 273,
+                "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb"
+              }
+            },
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "file": {
+                "format": "png",
+                "sizeBytes": 266,
+                "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e"
+              }
+            },
+            {
+              "bookUuid": "44000000-0000-4000-8000-000000000003",
+              "file": {
+                "format": "png",
+                "sizeBytes": 288,
+                "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae"
+              }
+            }
+          ],
+          "attachments": [
+            {
+              "type": "ebook",
+              "format": "epub",
+              "filename": "synthetic-44a.epub",
+              "sizeBytes": 1281,
+              "checksum": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+              "createdAt": 1793971030571,
+              "updatedAt": 1793971030571,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "epub",
+                "sizeBytes": 1281,
+                "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b"
+              }
+            },
+            {
+              "type": "audiobook",
+              "format": "mp3",
+              "filename": "synthetic-44a.mp3",
+              "sizeBytes": 41700,
+              "checksum": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+              "createdAt": 1793971030686,
+              "updatedAt": 1793971030686,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "file": {
+                "format": "mp3",
+                "sizeBytes": 41700,
+                "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906"
+              }
+            },
+            {
+              "type": "ebook",
+              "format": "pdf",
+              "filename": "synthetic-44a.pdf",
+              "sizeBytes": 131743,
+              "checksum": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+              "createdAt": 1793971030807,
+              "updatedAt": 1793971030807,
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "file": {
+                "format": "pdf",
+                "sizeBytes": 131743,
+                "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378"
+              }
+            }
+          ],
+          "positions": [
+            {
+              "locationType": "audio_seconds",
+              "location": "12.5",
+              "updatedAt": 1793971030700,
+              "attachment": "44000000-0000-4000-8000-000000000001:audiobook"
+            },
+            {
+              "locationType": "epub_cfi",
+              "location": "epubcfi(/6/2!/4/2)",
+              "updatedAt": 1793971030589,
+              "attachment": "44000000-0000-4000-8000-000000000001:ebook"
+            },
+            {
+              "locationType": "pdf_page",
+              "location": "1",
+              "updatedAt": 1793971030829,
+              "attachment": "44000000-0000-4000-8000-000000000002:ebook"
+            }
+          ],
+          "sessions": [
+            {
+              "status": "abandoned",
+              "startedAt": 1767312002000,
+              "completedAt": null,
+              "abandonedAt": 1767400000000,
+              "updatedAt": 1793971030888,
+              "bookUuid": "44000000-0000-4000-8000-000000000003",
+              "progress": [
+                {
+                  "unit": "seconds",
+                  "currentValue": 35,
+                  "totalValue": 3600,
+                  "source": "manual",
+                  "updatedAt": 1793971030893
+                }
+              ]
+            },
+            {
+              "status": "active",
+              "startedAt": 1767312000000,
+              "completedAt": null,
+              "abandonedAt": null,
+              "updatedAt": 1793971030838,
+              "bookUuid": "44000000-0000-4000-8000-000000000001",
+              "progress": [
+                {
+                  "unit": "pages",
+                  "currentValue": 12,
+                  "totalValue": 120,
+                  "source": "manual",
+                  "updatedAt": 1793971030846
+                }
+              ]
+            },
+            {
+              "status": "completed",
+              "startedAt": 1767312001000,
+              "completedAt": 1767400000000,
+              "abandonedAt": null,
+              "updatedAt": 1793971030865,
+              "bookUuid": "44000000-0000-4000-8000-000000000002",
+              "progress": [
+                {
+                  "unit": "percentage",
+                  "currentValue": 100,
+                  "totalValue": 100,
+                  "source": "reader_device",
+                  "updatedAt": 1793971030871
+                }
+              ]
+            }
+          ]
+        },
+        "readbackComplete": true,
+        "visualComplete": true,
+        "errors": []
+      },
+      "identities": {
+        "books": {
+          "44000000-0000-4000-8000-000000000001": 1,
+          "44000000-0000-4000-8000-000000000002": 2,
+          "44000000-0000-4000-8000-000000000003": 3
+        },
+        "attachments": {
+          "a0fa9e46-a9b7-4e2f-991d-841faa336de5": "3838a839-7f24-462f-82a5-016aab52dad2",
+          "5c5635db-ee12-4b48-b128-9c9b62232465": "e42f51ec-3996-4adc-98ef-31075d9c863c",
+          "0490a7d8-5e64-47b4-a732-4f3ccda7b908": "1f9cec12-09cf-4eb4-8790-21e188dc747a"
+        },
+        "positions": {
+          "d624c52d-1e94-4188-99d6-2f99afc79395": "f71e21f9-7818-4e90-8f1c-9b058bcd47b1",
+          "ece4edb6-328f-476e-8141-35e4e54df87d": "d09fbb66-eda3-4705-90a9-6997ed5fb116",
+          "9edbe541-0109-42ad-a245-ab1515622e90": "0358329c-ed7d-4357-bad0-24b000979632"
+        },
+        "sessions": {
+          "d7140c17-4153-4fcc-a3f8-4d90011e8e15": "5931a6c7-56d5-48fb-9f29-532c3ede7bc6",
+          "4cefcccc-4687-44f8-afac-ce6aa37d8f3a": "41f7148a-ce77-4318-ba4b-a811cf2297bf",
+          "74912f56-bad6-4c4e-bf65-6c57f8a76ab0": "1c448350-332c-4503-b4df-0b86ad0cb8c6"
+        },
+        "progress": {
+          "f952f1df-db92-484f-9736-db595c492b3a": "aabc9139-c0af-43e5-a7a1-65788e7cd615",
+          "6faca9ce-c053-4bf6-9d0d-f6e063c1e0b1": "fdda0f70-6e3f-4a77-865c-c5e06241ca33",
+          "9efb8a65-5ce6-449d-a52e-389d14086029": "ad6816d4-fbbb-4cda-8f15-5b048ef57d61"
+        }
+      },
+      "states": [
+        {
+          "operationId": "restore-ca998b03-d1c1-446b-a7a7-c4bbc63d5262",
+          "state": "RECONCILED"
+        }
+      ]
+    },
+    "sourceUnchanged": {
+      "targetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+      "sha256": "9c326f13e9370dc19010f67b4b425dcc7a6582685e38145fe7b16bb294a529f1",
+      "unchangedAfterRestoreC": true
+    },
+    "separation": {
+      "sourceState": "RECONCILED",
+      "destinationState": "RECONCILED",
+      "independentOperationIds": true,
+      "mediaReferencesDisjoint": true,
+      "attachmentIdsRemapped": true
+    }
+  },
+  "connectionCorrection": {
+    "before": {
+      "before": {
+        "open": true
+      },
+      "after": {
+        "open": false,
+        "error": true
+      },
+      "inventory": {
+        "failed": true,
+        "code": "Error",
+        "connectionUnavailable": true
+      },
+      "exportPrepared": true
+    },
+    "after": {
+      "before": {
+        "open": true
+      },
+      "after": {
+        "open": true
+      },
+      "afterClose": {
+        "open": true
+      },
+      "inventoryIntegrity": "verified",
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      },
+      "preparedSourceA": true,
+      "discardBeforeWrite": true
+    },
+    "vitestRegressionsAdded": 2,
+    "instrumentedDistinctRetested": 4,
+    "isolationProbesRetested": 27
+  },
+  "androidExportAfterFix": {
+    "sourceTargetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+    "revision": "8eb97f02a36c3c7e013ded4c6ea87ffe32b569f02a967a87d1040d46de8d40f5",
+    "report": {
+      "operationId": "backup-9f1669e5-d5c3-4842-b1b4-9f5bdc9b26d2",
+      "status": "verified",
+      "receipt": {
+        "status": "verified",
+        "outputBytes": 137366,
+        "zipSha256": "d5d70f90aa86c6c440768d070d6278c50460b347c88146e6a671fd237798a21f",
+        "durationMs": 1000,
+        "writeDurationMs": 866,
+        "destination": "saf",
+        "entries": [
+          {
+            "archivePath": "books.json",
+            "sizeBytes": 2348,
+            "sha256": "5366e0359fd8694779db6fab227d31fb40471fdca6fd64939821c64387841338",
+            "crc32": 2152265679,
+            "method": 8
+          },
+          {
+            "archivePath": "reading.json",
+            "sizeBytes": 1798,
+            "sha256": "3d4bc8b1dacfaa4091c23f4045846efc3250b15fa723e1ae49fdf957eccbbbbd",
+            "crc32": 2087426781,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000001.png",
+            "sizeBytes": 273,
+            "sha256": "6fef21213bb382e9d79cd2898bdc9abfc37cb53293952dafb1222995229298fb",
+            "crc32": 3245873203,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000002.png",
+            "sizeBytes": 266,
+            "sha256": "90c63c6fcbbd8bd3f0cbebc6b84a04ff65b9411953ba292a52cf6e4a7c88f66e",
+            "crc32": 2726407494,
+            "method": 8
+          },
+          {
+            "archivePath": "covers/44000000-0000-4000-8000-000000000003.png",
+            "sizeBytes": 288,
+            "sha256": "4659e6d7dac6df436be0f6028d7d45031a9b2dddc0450d388697584e42e186ae",
+            "crc32": 1084903839,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/a0fa9e46-a9b7-4e2f-991d-841faa336de5.epub",
+            "sizeBytes": 1281,
+            "sha256": "d950388261f5d44c88b26edf823a06b18cf5f48bfc542662f3937858f40d412b",
+            "crc32": 2046070536,
+            "method": 8
+          },
+          {
+            "archivePath": "media/audiobooks/5c5635db-ee12-4b48-b128-9c9b62232465.mp3",
+            "sizeBytes": 41700,
+            "sha256": "ece91d3408254afd113f60893476145db69960b6ea2dd0898a930ee4dd413906",
+            "crc32": 3861281128,
+            "method": 8
+          },
+          {
+            "archivePath": "media/ebooks/0490a7d8-5e64-47b4-a732-4f3ccda7b908.pdf",
+            "sizeBytes": 131743,
+            "sha256": "854ba771a36a3d445f3fda71b86d8ba6b344ca49444f1b494c11fd48d5863378",
+            "crc32": 3359586867,
+            "method": 8
+          }
+        ]
+      },
+      "omitted": [],
+      "partialMayRemain": false,
+      "outputClosed": true,
+      "requested": {
+        "ebooks": 2,
+        "audiobooks": 1
+      },
+      "includedMedia": 3,
+      "blockedFiles": []
+    },
+    "comparisonWithOriginalWeb": {
+      "status": "equivalent",
+      "semanticMatch": true,
+      "differences": [],
+      "counts": {
+        "books": 3,
+        "covers": 3,
+        "attachments": 3,
+        "positions": 3,
+        "sessions": 3,
+        "progress": 3
+      }
+    },
+    "transferSha256": "d5d70f90aa86c6c440768d070d6278c50460b347c88146e6a671fd237798a21f"
+  },
+  "roundtripAfterFix": {
+    "synthetic": true,
+    "source": "original Web A",
+    "reports": [
+      {
+        "destination": "android-a-fixed-both-chrome-restore",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      },
+      {
+        "destination": "android-a-fixed-both-firefox-restore",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      },
+      {
+        "destination": "android-a-fixed-both-pwa-offline",
+        "comparison": {
+          "status": "equivalent",
+          "semanticMatch": true,
+          "differences": [],
+          "counts": {
+            "books": 3,
+            "covers": 3,
+            "attachments": 3,
+            "positions": 3,
+            "sessions": 3,
+            "progress": 3
+          }
+        }
+      }
+    ]
+  },
+  "independentReaders": {
+    "pythonArchives": 7,
+    "webArchives": 12,
+    "focusedJvmTests": 28,
+    "failures": 0
+  },
+  "goNoGo": "GO PARA A FASE 4.4B; publication not authorized; A/D retained for explicit review",
+  "sessionLifecycleAttempts": {
+    "lateCancel": {
+      "phase": "failed",
+      "mode": "cancel",
+      "targetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+      "results": [
+        {
+          "name": "open source",
+          "expected": "success",
+          "observed": "success",
+          "passed": true
+        },
+        {
+          "name": "real SAF picker result",
+          "expected": "CANCELLED",
+          "observed": "SESSION_EXPIRED",
+          "passed": false
+        }
+      ],
+      "operationId": "backup-d6fd3591-a5dd-4240-b716-102837373cc1",
+      "expiresInMs": 300000,
+      "error": "Error",
+      "synthetic": true,
+      "hostPickerElapsedMs": 726895
+    },
+    "unexpectedEmptySelectionBeforeClose": {
+      "operationId": "backup-d1f198a2-1f5a-4a2a-9ed9-54351d3c5a1f",
+      "stage": "destination-selected",
+      "sourceTargetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+      "sourceRevision": "8eb97f02a36c3c7e013ded4c6ea87ffe32b569f02a967a87d1040d46de8d40f5",
+      "errorCode": null
+    },
+    "unexpectedEmptySelectionAfterActivityRecreation": {
+      "operationId": "backup-d1f198a2-1f5a-4a2a-9ed9-54351d3c5a1f",
+      "stage": "cancelled",
+      "sourceTargetId": "56bd960e-fee2-4d32-81ea-f75410ea9820",
+      "sourceRevision": "8eb97f02a36c3c7e013ded4c6ea87ffe32b569f02a967a87d1040d46de8d40f5",
+      "errorCode": null
+    },
+    "unexpectedEmptyDocumentPreserved": true,
+    "runnerCleanupCorrected": true
+  }
+}

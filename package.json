@@ -11,6 +11,7 @@
     "cap:build": "vite build && cap sync",
     "build:apk": "bash scripts/build_android_apk.sh",
     "build:aab": "bash scripts/build_android_aab.sh",
+    "build:release": "bash scripts/build_release_artifacts.sh",
     "test": "vitest run",
     "lint": "tsc --noEmit",
     "preview": "vite preview"
@@ -27,6 +28,8 @@
     "@capacitor/status-bar": "^8.0.4",
     "@google/genai": "^2.27.0",
     "clsx": "^2.1.1",
+    "dompurify": "3.5.1",
+    "epubjs": "0.3.93",
     "express": "^5.2.1",
     "firebase": "^12.19.0",
     "html5-qrcode": "^2.3.8",
@@ -43,12 +46,18 @@
     "@types/jszip": "^3.4.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/react-test-renderer": "^19.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "@zip.js/zip.js": "2.24.0",
+    "react-test-renderer": "^19.3.0",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.23.15",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
     "vite-plugin-pwa": "^1.3.0",
     "vitest": "^5.0.3"
+  },
+  "overrides": {
+    "@xmldom/xmldom": "0.9.12"
   }
 }

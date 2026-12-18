@@ -1,159 +1,32 @@
-import { Book } from '../../types/book';
-import { areBooksDuplicate } from '../../services/storage';
-import { HomeBookItem, HomeBookSection, ReadingPreferences } from './types';
-import { HomeFeedCache } from './HomeFeedCache';
+import type { Book } from '../../types/book';
+import type { HomeBookSection, ReadingPreferences } from './types';
 import { ReadingPreferencesService } from './ReadingPreferencesService';
-import { BookGenreNormalizer } from './BookGenreNormalizer';
-
+import { buildDiscoveryProfile, pickDiscoveryInterest, selectDiscovery, type DiscoveryInterest } from './DiscoveryProfile';
+import { loadSubjectCandidates, usablePool, subjectPoolKey, type CandidatePool } from './DiscoveryCandidates';
+import type { RecommendationLoad } from './PersonalRecommendations';
+export interface GenreLoad extends RecommendationLoad {
+    interest?: DiscoveryInterest;
+}
 export class GenreRecommendations {
-  private static CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 horas
-
-  /**
-   * Escolhe um gênero favorito com rotação estável baseada no dia do ano
-   * (evita que o gênero mude aleatoriamente a cada clique/renderização)
-   */
-  static pickStableGenre(books: Book[], preferences?: ReadingPreferences): string {
-    const prefs = preferences || ReadingPreferencesService.getPreferences();
-    const candidateGenres =
-      prefs.favoriteGenres.length > 0
-        ? prefs.favoriteGenres
-        : ReadingPreferencesService.suggestGenresFromLibrary(books);
-
-    if (candidateGenres.length === 0) {
-      return 'Literatura Clássica';
+    static pickStableGenre(books: Book[], preferences?: ReadingPreferences, now = Date.now()): string {
+        const profile = buildDiscoveryProfile(books, preferences ?? ReadingPreferencesService.getPreferences(), [], now);
+        return pickDiscoveryInterest(profile, now)?.name ?? '';
     }
-
-    const dayOfYear = Math.floor(
-      (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / (1000 * 60 * 60 * 24)
-    );
-
-    return candidateGenres[dayOfYear % candidateGenres.length];
-  }
-
-  static async getGenreSection(
-    books: Book[],
-    preferences?: ReadingPreferences,
-    signal?: AbortSignal
-  ): Promise<HomeBookSection> {
-    const genre = this.pickStableGenre(books, preferences);
-    const signature = HomeFeedCache.computeProfileSignature(books, preferences);
-    const subjectSlug = BookGenreNormalizer.toOpenLibrarySubject(genre);
-    const displayGenreName = BookGenreNormalizer.toDisplayName(genre);
-
-    const cacheKey = `personalized_genre_${subjectSlug}_${signature}`;
-
-    const cached = HomeFeedCache.get(cacheKey, signature);
-    if (cached && !cached.isStale) {
-      return { ...cached.section, isCached: true, lastUpdated: cached.timestamp };
+    static section(pool: CandidatePool | undefined, books: Book[], prefs: ReadingPreferences, options: GenreLoad = {}): HomeBookSection {
+        const now = options.now ?? Date.now(), profile = buildDiscoveryProfile(books, prefs, options.readingIds, now);
+        const interest = options.interest ?? pickDiscoveryInterest(profile, now);
+        const selected = interest ? selectDiscovery(pool?.items ?? [], profile, prefs, books, now, options.recent, options.limit ?? 10).map(item => ({ ...item, rankPosition: undefined, reason: `Destaque no gênero ${interest.name}` })) : [];
+        return { id: 'section_genre', type: 'genre', title: interest ? `Porque você gosta de ${interest.name}` : 'Porque você gosta deste gênero',
+            subtitle: interest ? `Seleção de obras de ${interest.name}` : undefined, source: interest ? `${pool?.items.some(i => i.searchResult?.origem === 'google') ? 'Google Books' : 'Open Library'} (${interest.name})` : undefined,
+            genre: interest?.name, books: selected, state: selected.length ? 'ready' : 'empty', canViewAll: selected.length > 0, lastUpdated: pool?.fetchedAt || undefined, isCached: !!pool && pool.fetchedAt < now };
     }
-
-    const fetchTask = async (): Promise<HomeBookSection> => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 9000);
-
-      const onGlobalAbort = () => controller.abort();
-      if (signal) {
-        if (signal.aborted) controller.abort();
-        else signal.addEventListener('abort', onGlobalAbort, { once: true });
-      }
-
-      try {
-        const url = `https://openlibrary.org/subjects/${encodeURIComponent(subjectSlug)}.json?limit=30`;
-        const res = await fetch(url, { signal: controller.signal });
-
-        clearTimeout(timeoutId);
-        if (signal) signal.removeEventListener('abort', onGlobalAbort);
-
-        if (!res.ok) {
-          throw new Error(`Open Library Subjects HTTP ${res.status}`);
-        }
-
-        const data = await res.json();
-        const works = Array.isArray(data?.works) ? data.works : [];
-
-        const items: HomeBookItem[] = [];
-
-        for (const w of works) {
-          if (items.length >= 10) break;
-          if (!w.title) continue;
-
-          const candidateAuthors = Array.isArray(w.authors) ? w.authors.map((a: any) => a.name).filter(Boolean) : [];
-          const candidateBook = {
-            titulo: w.title,
-            autores: candidateAuthors,
-            isbn13: undefined,
-            isbn10: undefined,
-          };
-
-          // Exclui obras que o usuário já possui na estante
-          const isDuplicate = (books || []).some((b) => areBooksDuplicate(b, candidateBook));
-          if (isDuplicate) continue;
-
-          const coverId = w.cover_id;
-          const coverUrl = coverId ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg` : undefined;
-
-          items.push({
-            id: `genre_${w.key || items.length}`,
-            isLocal: false,
-            searchResult: {
-              origem: 'openlibrary',
-              idExterno: w.key,
-              titulo: w.title,
-              autores: candidateAuthors,
-              anoPublicacao: typeof w.first_publish_year === 'number' ? w.first_publish_year : null,
-              capaUrl: coverUrl,
-              generos: [displayGenreName],
-              fontes: [`Open Library (${displayGenreName})`],
-            },
-            titulo: w.title,
-            autores: candidateAuthors,
-            capaUrl: coverUrl,
-            anoPublicacao: typeof w.first_publish_year === 'number' ? w.first_publish_year : null,
-            generos: [displayGenreName],
-            reason: `Destaque no gênero ${displayGenreName}`,
-          });
-        }
-
-        const now = Date.now();
-        const section: HomeBookSection = {
-          id: 'section_genre',
-          type: 'genre',
-          title: `Porque você gosta de ${displayGenreName}`,
-          subtitle: `Seleção de obras aclamadas de ${displayGenreName}`,
-          source: `Open Library Subject (${displayGenreName})`,
-          books: items,
-          genre: displayGenreName,
-          state: items.length > 0 ? 'ready' : 'empty',
-          canViewAll: items.length > 0,
-          lastUpdated: now,
-          isCached: false,
-        };
-
-        if (items.length > 0) {
-          HomeFeedCache.set(cacheKey, section, this.CACHE_TTL_MS, signature);
-        }
-
-        return section;
-      } catch (err: any) {
-        clearTimeout(timeoutId);
-        if (signal) signal.removeEventListener('abort', onGlobalAbort);
-
-        if (cached) {
-          return { ...cached.section, isCached: true, lastUpdated: cached.timestamp };
-        }
-
-        return {
-          id: 'section_genre',
-          type: 'genre',
-          title: `Porque você gosta de ${displayGenreName}`,
-          genre: displayGenreName,
-          books: [],
-          state: 'empty',
-          errorMessage: `Não foi possível carregar sugestões de ${displayGenreName} no momento.`,
-        };
-      }
-    };
-
-    return HomeFeedCache.setInFlight(cacheKey, fetchTask());
-  }
+    static cached(books: Book[], prefs: ReadingPreferences, options: GenreLoad = {}) {
+        const interest = options.interest ?? pickDiscoveryInterest(buildDiscoveryProfile(books, prefs, options.readingIds, options.now), options.now ?? Date.now());
+        return this.section(interest ? usablePool(subjectPoolKey(interest), options.now) : undefined, books, prefs, { ...options, interest });
+    }
+    static async getGenreSection(books: Book[], preferences?: ReadingPreferences, signal?: AbortSignal, options: GenreLoad = {}): Promise<HomeBookSection> {
+        const prefs = preferences ?? ReadingPreferencesService.getPreferences(), now = options.now ?? Date.now();
+        const interest = options.interest ?? pickDiscoveryInterest(buildDiscoveryProfile(books, prefs, options.readingIds, now), now);
+        return this.section(interest ? await loadSubjectCandidates(interest, { ...options, signal }) : undefined, books, prefs, { ...options, interest });
+    }
 }

@@ -1,3 +1,4 @@
+import { LibraryOperationFence } from '../library/LibraryOperationFence';
 import { Capacitor } from '@capacitor/core';
 import {
   CapacitorSQLite,
@@ -5,9 +6,15 @@ import {
   SQLiteDBConnection,
 } from '@capacitor-community/sqlite';
 import { IDatabaseService } from './types';
+import { DigitalStorageException } from '../storage/digital/errors';
+import { WebPersistentDatabaseAdapter } from './webPersistentDatabaseAdapter';
+
+import { V3_MIGRATION_SQL } from './personalEntrySchema';
+import { PersonalEntryMemoryTables, type JourneyRowSnapshot } from './personalEntryMemory';
+export { V3_MIGRATION_SQL } from './personalEntrySchema';
 
 const DB_NAME = 'minha_estante_db';
-export const CURRENT_DB_VERSION = 2;
+export const CURRENT_DB_VERSION = 3;
 
 /**
  * DDL inicial do banco de dados SQLite (Versão 1 - Biblioteca e Livros)
@@ -134,22 +141,89 @@ CREATE INDEX IF NOT EXISTS idx_books_uuid ON books(uuid);
  * Adaptador Web/Memória para desenvolvimento no Vite desktop e execução de testes no Vitest
  * Fornece integridade referencial, restrições UNIQUE e migrações transparentes
  */
+export interface WebDatabaseSnapshot {
+  version: 1;
+  books: [number, any][]; attachments: [string, any][]; positions: [string, any][];
+  sessions: [string, any][]; progress: [string, any][]; migrations: [number, number][];
+  autoIncrementId: number;
+  tracking?: [string, any][];
+  journey?: JourneyRowSnapshot;
+  /** Optional private DEV restore receipts, committed in the same persisted domain revision. */
+  restoreReceipts?: Record<string, unknown>;
+}
+
 export class WebInMemoryDatabaseAdapter implements IDatabaseService {
   private books: Map<number, any> = new Map();
   private attachments: Map<string, any> = new Map();
   private positions: Map<string, any> = new Map();
   private sessions: Map<string, any> = new Map();
   private progress: Map<string, any> = new Map();
+  private tracking: Map<string, any> = new Map();
   private migrations: Map<number, number> = new Map();
 
+  private readonly journey = new PersonalEntryMemoryTables(() => [...this.books.values()]);
+  private readonly transactionMutex = new AsyncMutex();
   private autoIncrementId = 1;
   private isReady = false;
+  private restoreReceipts: Record<string, unknown> = {};
+  getRestoreReceipt(id: string): unknown { return structuredClone(this.restoreReceipts[id]); }
+  setRestoreReceipt(id: string, receipt: unknown) {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id) || Object.hasOwn(this.restoreReceipts,id)) throw new Error('Restore receipt conflict');
+    this.restoreReceipts[id] = structuredClone(receipt);
+  }
 
   async initialize(): Promise<void> {
     if (this.isReady) return;
     this.migrations.set(1, Date.now());
     this.migrations.set(2, Date.now());
+    this.migrations.set(3, Date.now());
     this.isReady = true;
+  }
+
+  exportSnapshot(): WebDatabaseSnapshot {
+    const journey = this.journey.snapshot();
+    return structuredClone({ version: 1, books: [...this.books], attachments: [...this.attachments], positions: [...this.positions],
+      sessions: [...this.sessions], progress: [...this.progress], migrations: [...this.migrations], autoIncrementId: this.autoIncrementId,
+      ...(journey ? { journey } : {}),
+      ...(this.tracking.size ? {tracking:[...this.tracking]} : {}),
+      ...(Object.keys(this.restoreReceipts).length ? { restoreReceipts: this.restoreReceipts } : {}) });
+  }
+  restoreSnapshot(snapshot: WebDatabaseSnapshot): void {
+    if (!snapshot || snapshot.version !== 1 || !Number.isSafeInteger(snapshot.autoIncrementId) || snapshot.autoIncrementId < 1
+      || !['books', 'attachments', 'positions', 'sessions', 'progress', 'migrations'].every((key) => Array.isArray((snapshot as any)[key]))) {
+      throw new DigitalStorageException('RECOVERY_REQUIRED');
+    }
+    const tables = [snapshot.books, snapshot.attachments, snapshot.positions, snapshot.sessions, snapshot.progress,...(snapshot.tracking?[snapshot.tracking]:[])];
+    const valid = tables.every((table) => table.every((entry) => Array.isArray(entry) && entry.length === 2
+      && entry[1] && typeof entry[1] === 'object' && entry[0] === entry[1].id)
+      && new Set(table.map(([key]) => key)).size === table.length);
+    const bookIds = new Set(snapshot.books.map(([id]) => id));
+    const attachmentIds = new Set(snapshot.attachments.map(([id]) => id));
+    const sessionIds = new Set(snapshot.sessions.map(([id]) => id));
+    if (!valid || snapshot.books.some(([id]) => !Number.isSafeInteger(id) || id <= 0 || id >= snapshot.autoIncrementId)
+      || snapshot.attachments.some(([,row]) => !bookIds.has(row.book_id))
+      || snapshot.positions.some(([,row]) => !attachmentIds.has(row.attachment_id))
+      || snapshot.sessions.some(([,row]) => !bookIds.has(row.book_id))
+      || snapshot.progress.some(([,row]) => !sessionIds.has(row.session_id))
+      || snapshot.tracking?.some(([,row]) => !bookIds.has(row.book_id) || row.attachment_id!=null&&!attachmentIds.has(row.attachment_id))
+      || new Set((snapshot.tracking??[]).map(([,row])=>row.book_id)).size!==(snapshot.tracking??[]).length
+      || new Set(snapshot.attachments.map(([,row]) => `${row.book_id}:${row.type}`)).size !== snapshot.attachments.length
+      || new Set(snapshot.positions.map(([,row]) => row.attachment_id)).size !== snapshot.positions.length) {
+      throw new DigitalStorageException('RECOVERY_REQUIRED');
+    }
+    const copy = structuredClone(snapshot);
+    if (copy.restoreReceipts !== undefined && (!copy.restoreReceipts || typeof copy.restoreReceipts !== 'object'
+      || Array.isArray(copy.restoreReceipts))) throw new DigitalStorageException('RECOVERY_REQUIRED');
+    // Validate the new extension BEFORE replacing any existing catalog row.
+    try { new PersonalEntryMemoryTables(() => copy.books.map(([,row]) => row)).restore(copy.journey); }
+    catch { throw new DigitalStorageException('RECOVERY_REQUIRED'); }
+    this.tracking = new Map(copy.tracking??[]);
+    this.books = new Map(copy.books); this.attachments = new Map(copy.attachments); this.positions = new Map(copy.positions);
+    this.sessions = new Map(copy.sessions); this.progress = new Map(copy.progress); this.migrations = new Map(copy.migrations);
+    this.journey.restore(copy.journey);
+    if (!this.migrations.has(3)) this.migrations.set(3, Date.now());
+    this.autoIncrementId = copy.autoIncrementId;
+    this.restoreReceipts = copy.restoreReceipts ?? {};
   }
 
   getAppliedMigrationVersions(): number[] {
@@ -160,6 +234,29 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
     if (!this.isReady) await this.initialize();
     const trimmed = sql.trim();
     const upper = trimmed.toUpperCase();
+    const journeyResult = this.journey.execute(trimmed, params);
+    if (journeyResult) return journeyResult;
+
+    if(upper.startsWith('INSERT INTO READING_TRACKING')) {
+      const columns=trimmed.match(/\(([^)]+)\)\s*VALUES/i)![1].split(',').map(c=>c.trim());
+      const row:any=Object.fromEntries(columns.map((c,i)=>[c,params[i]]));
+      if(!this.books.has(row.book_id)||row.attachment_id!=null&&!this.attachments.has(row.attachment_id))throw Error('FOREIGN KEY');
+      if(this.tracking.has(row.id)||[...this.tracking.values()].some(r=>r.book_id===row.book_id))throw Error('UNIQUE');
+      this.tracking.set(row.id,row);return {changes:1};
+    }
+    if(upper.startsWith('UPDATE READING_TRACKING')) {
+      const columns=trimmed.match(/SET ([\s\S]+?) WHERE/i)![1].split(',').map(c=>c.trim().split('=')[0].trim());
+      const where=params.slice(columns.length);let changes=0;
+      for(const [id,row] of this.tracking) {
+        const matches=upper.includes('WHERE BOOK_ID=') ? row.book_id===where[0]&&row.attachment_id===where[1]&&row.format===where[2] : row.id===where[0];
+        if(matches){this.tracking.set(id,{...row,...Object.fromEntries(columns.map((c,i)=>[c,params[i]]))});changes++;}
+      }
+      return {changes};
+    }
+    if(upper.startsWith('DELETE FROM READING_TRACKING')) {
+      let changes=0;for(const [id,row] of this.tracking)if(upper.includes('WHERE BOOK_ID=')?row.book_id===params[0]:id===params[0]){this.tracking.delete(id);changes++;}
+      return {changes};
+    }
 
     // DDL e PRAGMA no-op
     if (upper.startsWith('CREATE') || upper.startsWith('PRAGMA') || upper.startsWith('ALTER')) {
@@ -230,6 +327,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
       if (!row.uuid) {
         row.uuid = `book-uuid-${id}`;
       }
+      this.journey.assertBookIdentity(id, row.uuid);
       this.books.set(id, row);
       return { changes: 1, lastId: id };
     }
@@ -246,6 +344,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
             updated[col] = params[idx];
           });
         }
+        this.journey.assertBookIdentity(id, updated.uuid);
         this.books.set(id, updated);
         return { changes: 1 };
       }
@@ -262,7 +361,9 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
 
     if (upper.startsWith('DELETE FROM BOOKS')) {
       const count = this.books.size;
+      for (const id of this.books.keys()) this.journey.deleteBook(id);
       this.books.clear();
+      this.tracking.clear();
       this.attachments.clear();
       this.positions.clear();
       this.sessions.clear();
@@ -286,8 +387,8 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
         storage_provider: String(params[7]),
         storage_reference: String(params[8]),
         checksum: params[9] ? String(params[9]) : null,
-        created_at: Number(params[10]) || Date.now(),
-        updated_at: Number(params[11]) || Date.now(),
+        created_at: params[10] == null ? Date.now() : Number(params[10]),
+        updated_at: params[11] == null ? Date.now() : Number(params[11]),
       };
 
       // Integridade referencial: o livro deve existir
@@ -346,6 +447,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
 
     if (upper.startsWith('DELETE FROM BOOK_ATTACHMENTS')) {
       const count = this.attachments.size;
+      for(const [id,row] of this.tracking)this.tracking.set(id,{...row,attachment_id:null});
       this.attachments.clear();
       this.positions.clear();
       return { changes: count };
@@ -360,7 +462,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
         attachment_id: String(params[1]),
         location_type: String(params[2]),
         location: String(params[3]),
-        updated_at: Number(params[4]) || Date.now(),
+        updated_at: params[4] == null ? Date.now() : Number(params[4]),
       };
 
       // Integridade referencial: anexo deve existir
@@ -426,7 +528,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
         started_at: Number(params[3]),
         completed_at: params[4] != null ? Number(params[4]) : null,
         abandoned_at: params[5] != null ? Number(params[5]) : null,
-        updated_at: Number(params[6]) || Date.now(),
+        updated_at: params[6] == null ? Date.now() : Number(params[6]),
       };
 
       // Integridade referencial
@@ -513,7 +615,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
         current_value: Number(params[3]),
         total_value: params[4] != null ? Number(params[4]) : null,
         source: String(params[5]),
-        updated_at: Number(params[6]) || Date.now(),
+        updated_at: params[6] == null ? Date.now() : Number(params[6]),
       };
 
       // Integridade referencial
@@ -555,7 +657,19 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
 
   async query<T>(sql: string, params: any[] = []): Promise<T[]> {
     const upper = sql.trim().toUpperCase();
+    if(upper.startsWith('WITH RECURSIVE ANCESTORS'))return []; // Insert validates the same cycle constraint in the Web row interpreter.
+    const journeyRows = this.journey.query(sql.trim(), params);
+    if (journeyRows) return journeyRows as T[];
+    if (upper.includes('FROM SQLITE_MASTER')) {
+      const name = sql.match(/name\s*=\s*'(personal_entries|entry_books|entry_links)'/i)?.[1];
+      if (name) return [{name}] as T[];
+    }
 
+    if(upper.includes('FROM SQLITE_MASTER')&&upper.includes("NAME = 'READING_TRACKING'"))return [{name:'reading_tracking'}] as T[];
+    if(upper.includes('FROM READING_TRACKING')) {
+      if(upper.includes('COUNT(*)'))return [{count:this.tracking.size}] as T[];
+      return [...this.tracking.values()].sort((a,b)=>b.updated_at-a.updated_at) as T[];
+    }
     // ----------------------------------------------------
     // SCHEMA MIGRATIONS
     // ----------------------------------------------------
@@ -574,6 +688,9 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
     if (upper.includes('FROM BOOK_ATTACHMENTS')) {
       if (upper.includes('COUNT(*)')) {
         return [{ count: this.attachments.size }] as any;
+      }
+      if (upper.includes('WHERE STORAGE_PROVIDER = ? AND STORAGE_REFERENCE = ?')) {
+        return Array.from(this.attachments.values()).filter((row) => row.storage_provider === params[0] && row.storage_reference === params[1]) as T[];
       }
       if (upper.includes('WHERE BOOK_ID = ? AND TYPE = ?') || upper.includes('WHERE BOOK_ID = ? AND TYPE =')) {
         const bookId = Number(params[0]);
@@ -722,7 +839,16 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
   }
 
   async runInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> {
-    return await fn(this);
+    const before = this.exportSnapshot();
+    try { return await fn(this); } catch (error) { this.restoreSnapshot(before); throw error; }
+  }
+
+  runIsolatedInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> {
+    return this.transactionMutex.runExclusive(() => this.runInTransaction(fn));
+  }
+
+  readInSnapshot<T>(fn: (tx: IDatabaseService) => Promise<T>): Promise<T> {
+    return this.transactionMutex.runExclusive(() => fn(this));
   }
 
   async close(): Promise<void> {
@@ -731,6 +857,8 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
     this.positions.clear();
     this.sessions.clear();
     this.progress.clear();
+    this.tracking.clear();
+    this.journey.clear();
     this.migrations.clear();
     this.isReady = false;
   }
@@ -739,6 +867,8 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
    * Cascata de exclusão referencial (ON DELETE CASCADE)
    */
   private cascadeDeleteBook(bookId: number): void {
+    this.journey.deleteBook(bookId);
+    for(const [id,row] of this.tracking)if(row.book_id===bookId)this.tracking.delete(id);
     // 1. Exclui anexos e suas posições
     for (const [id, att] of Array.from(this.attachments.entries())) {
       if (att.book_id === bookId) {
@@ -756,6 +886,7 @@ export class WebInMemoryDatabaseAdapter implements IDatabaseService {
   }
 
   private cascadeDeleteAttachment(attachmentId: string): void {
+    for(const [id,row] of this.tracking)if(row.attachment_id===attachmentId)this.tracking.set(id,{...row,attachment_id:null});
     for (const [id, pos] of Array.from(this.positions.entries())) {
       if (pos.attachment_id === attachmentId) {
         this.positions.delete(id);
@@ -839,12 +970,31 @@ export class NativeTransactionContext implements IDatabaseService {
 /**
  * Adaptador Nativo SQLite usando @capacitor-community/sqlite
  */
+// SDK consistency checks must see both the active database and isolated DEV catalogs.
+let nativeRegistry: SQLiteConnection | undefined;
+export function nativeSQLiteRegistry() { return nativeRegistry ??= new SQLiteConnection(CapacitorSQLite); }
+
 export class NativeSQLiteDatabaseAdapter implements IDatabaseService {
   private sqlitePlugin: SQLiteConnection | null = null;
   private db: SQLiteDBConnection | null = null;
   private isInitialized = false;
   private mutex = new AsyncMutex();
   private currentTxContext: NativeTransactionContext | null = null;
+
+  /** An already initialized, independently named diagnostic connection. No migrations here.
+   * Scoped transactions never publish a context to unrelated global operations. */
+  private static readonly isolatedMutexes = new WeakMap<SQLiteDBConnection,AsyncMutex>();
+  static fromIsolatedConnection(connection: SQLiteDBConnection) {
+    const adapter = new NativeSQLiteDatabaseAdapter();
+    adapter.db = connection;
+    let mutex = this.isolatedMutexes.get(connection);
+    if (!mutex) { mutex = new AsyncMutex(); this.isolatedMutexes.set(connection,mutex); }
+    adapter.mutex = mutex;
+    adapter.isInitialized = true;
+    adapter.scopedOnly = true;
+    return adapter;
+  }
+  private scopedOnly = false;
 
   async initialize(): Promise<void> {
     if (this.isInitialized && this.db) return;
@@ -853,7 +1003,7 @@ export class NativeSQLiteDatabaseAdapter implements IDatabaseService {
       if (this.isInitialized && this.db) return;
 
       try {
-        this.sqlitePlugin = new SQLiteConnection(CapacitorSQLite);
+        this.sqlitePlugin = nativeSQLiteRegistry();
         const ret = await this.sqlitePlugin.checkConnectionsConsistency();
         const isConn = (await this.sqlitePlugin.isConnection(DB_NAME, false)).result;
 
@@ -967,13 +1117,36 @@ export class NativeSQLiteDatabaseAdapter implements IDatabaseService {
         throw err;
       }
     }
+    await this.applyJourneyMigration();
+  }
+
+  /** Called only for the active selected catalog; previews never migrate an inactive database. */
+  async migratePersonalEntries(): Promise<void> {
+    await this.mutex.runExclusive(() => this.applyJourneyMigration());
+  }
+
+  private async applyJourneyMigration(): Promise<void> {
+    if (!this.db) throw new Error('SQLite unavailable');
+    const rows = await this.db.query('SELECT version FROM schema_migrations;');
+    if ((rows.values ?? []).some((row: any) => Number(row.version) === 3)) return;
+    await this.db.beginTransaction();
+    try {
+      await this.db.execute(V3_MIGRATION_SQL, false);
+      await this.db.run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);', [3, Date.now()], false);
+      await this.db.execute('PRAGMA user_version = 3;', false);
+      await this.db.commitTransaction();
+    } catch (error) {
+      if ((await this.db.isTransactionActive()).result) await this.db.rollbackTransaction();
+      // Codes and DDL only; never log a personal entry or its parameters.
+      throw error;
+    }
   }
 
   async execute(sql: string, params: any[] = []): Promise<any> {
     if (!this.db) throw new Error('Banco SQLite não inicializado');
 
     // Se chamado no contexto de uma transação ativa nesta conexão, executa dentro dela com transaction = false
-    if (this.currentTxContext) {
+    if (!this.scopedOnly && this.currentTxContext) {
       return await this.currentTxContext.execute(sql, params);
     }
 
@@ -992,6 +1165,7 @@ export class NativeSQLiteDatabaseAdapter implements IDatabaseService {
 
   async query<T>(sql: string, params: any[] = []): Promise<T[]> {
     if (!this.db) throw new Error('Banco SQLite não inicializado');
+    if (this.scopedOnly) return this.mutex.runExclusive(async () => (await this.db!.query(sql, params)).values || []);
     const res = await this.db.query(sql, params);
     return (res.values || []) as T[];
   }
@@ -1004,12 +1178,26 @@ export class NativeSQLiteDatabaseAdapter implements IDatabaseService {
       return await fn(this.currentTxContext);
     }
 
+    return this.runIsolatedInTransaction(fn);
+  }
+
+  /** Same established mutex/transaction path; explicit top-level callers cannot join an unrelated active transaction. */
+  async runIsolatedInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> {
+    return this.withNativeTransaction(fn, !this.scopedOnly);
+  }
+
+  async readInSnapshot<T>(fn: (tx: IDatabaseService) => Promise<T>): Promise<T> {
+    // Only scoped repositories may reenter this read. Unrelated global writes must await the mutex.
+    return this.withNativeTransaction(tx => fn(tx!), false);
+  }
+
+  private async withNativeTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>, publishContext: boolean): Promise<T> {
     // Transação de nível superior: adquire bloqueio exclusivo no mutex
     return await this.mutex.runExclusive(async () => {
       if (!this.db) throw new Error('Banco SQLite não inicializado');
 
       const txContext = new NativeTransactionContext(this.db);
-      this.currentTxContext = txContext;
+      this.currentTxContext = publishContext ? txContext : null;
 
       await this.db.beginTransaction();
       try {
@@ -1043,7 +1231,7 @@ export class NativeSQLiteDatabaseAdapter implements IDatabaseService {
         if (isOpen) {
           await this.db.close();
         }
-        if (this.sqlitePlugin) {
+        if (this.sqlitePlugin && !this.scopedOnly) {
           await this.sqlitePlugin.closeConnection(DB_NAME, false);
         }
         this.db = null;
@@ -1060,12 +1248,14 @@ export class DatabaseService implements IDatabaseService {
   private static instance: DatabaseService | null = null;
   private adapter: IDatabaseService;
   private initPromise: Promise<void> | null = null;
+  private readonly operations = new LibraryOperationFence();
+  private resolveSelectedCatalog = true;
 
   private constructor() {
     if (Capacitor.isNativePlatform()) {
       this.adapter = new NativeSQLiteDatabaseAdapter();
     } else {
-      this.adapter = new WebInMemoryDatabaseAdapter();
+      this.adapter = typeof window === 'undefined' ? new WebInMemoryDatabaseAdapter() : new WebPersistentDatabaseAdapter();
     }
   }
 
@@ -1078,7 +1268,15 @@ export class DatabaseService implements IDatabaseService {
 
   public async initialize(): Promise<void> {
     if (!this.initPromise) {
-      this.initPromise = this.adapter.initialize().catch((err) => {
+      this.initPromise = (async () => {
+        if (this.resolveSelectedCatalog && __ATTACHMENTS_DEV_BUILD__ && Capacitor.getPlatform() === 'android'
+          && Capacitor.isPluginAvailable('LibraryActivation')) {
+          const { resolveStartupLibrary } = await import('../library/androidLibrary');
+          const selected = await resolveStartupLibrary();
+          if (selected) this.adapter = selected;
+        }
+        await this.adapter.initialize();
+      })().catch((err) => {
         this.initPromise = null;
         throw err;
       });
@@ -1088,17 +1286,37 @@ export class DatabaseService implements IDatabaseService {
 
   public async execute(sql: string, params?: any[]): Promise<any> {
     await this.initialize();
-    return this.adapter.execute(sql, params);
+    return this.operations.run(() => this.adapter.execute(sql, params));
   }
 
   public async query<T>(sql: string, params?: any[]): Promise<T[]> {
     await this.initialize();
-    return this.adapter.query<T>(sql, params);
+    return this.operations.run(() => this.adapter.query<T>(sql, params));
   }
 
   public async runInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> {
     await this.initialize();
-    return this.adapter.runInTransaction(fn);
+    return this.operations.run(() => this.adapter.runInTransaction(fn));
+  }
+
+  public async readInSnapshot<T>(fn: (tx: IDatabaseService, domainRevision?: number) => Promise<T>): Promise<T> {
+    await this.initialize();
+    if (this.adapter.readInSnapshot) return this.operations.run(() => this.adapter.readInSnapshot!(fn));
+    const run = this.adapter.runIsolatedInTransaction ?? this.adapter.runInTransaction;
+    return this.operations.run(() => run.call(this.adapter, (tx) => fn(tx ?? this.adapter)) as Promise<T>);
+  }
+
+  /** Inspection must not initialize/migrate a library as a side effect. Host startup owns initialization. */
+  public async readInitializedSnapshot<T>(fn: (tx: IDatabaseService, domainRevision?: number) => Promise<T>): Promise<T> {
+    if (!this.initPromise) throw new Error('Snapshot requires an initialized library');
+    await this.initPromise;
+    if (!this.adapter.readInSnapshot) throw new Error('Read snapshot unavailable');
+    return this.operations.run(() => this.adapter.readInSnapshot!(fn));
+  }
+
+  public async runIsolatedInTransaction<T>(fn: (tx?: IDatabaseService) => Promise<T>): Promise<T> {
+    await this.initialize();
+    return this.operations.run(() => this.adapter.runIsolatedInTransaction ? this.adapter.runIsolatedInTransaction(fn) : this.adapter.runInTransaction(fn));
   }
 
   public async close(): Promise<void> {
@@ -1106,12 +1324,24 @@ export class DatabaseService implements IDatabaseService {
     this.initPromise = null;
   }
 
+  /** Pins complete repository mutations (including async cover work) to the current adapter. */
+  public async withLibraryOperation<T>(work: (db: IDatabaseService) => Promise<T>): Promise<T> {
+    await this.initialize();
+    return this.operations.run(() => work(this.adapter));
+  }
+
+  public beginLibraryInteraction() { return this.operations.hold(); }
+
+  public freezeForLibrarySwitch() { return this.operations.freeze(); }
+  public cancelLibrarySwitch() { this.operations.resume(); }
+
   /**
    * Método de conveniência para testes que força uso de adaptador isolado em memória
    */
   public static createTestInstance(): DatabaseService {
     const service = new DatabaseService();
     service.adapter = new WebInMemoryDatabaseAdapter();
+    service.resolveSelectedCatalog = false;
     return service;
   }
 }
